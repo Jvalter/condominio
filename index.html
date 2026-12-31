@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Portal dos Ventos</title>
+<meta name="theme-color" content="#127aaf">
+<style>
+*{box-sizing:border-box}
+body{font-family:Arial,sans-serif;margin:0;background:#eef5f9;color:#222;padding-bottom:24px}
+header{background:#127aaf;color:#fff;padding:12px;text-align:center}
+header h1{margin:0;font-size:21px}
+header small{opacity:.9}
+#btnSair{width:auto;padding:6px 14px;margin:6px 0 0;font-size:13px;background:#0a5480}
+nav{position:sticky;top:0;z-index:10;display:grid;grid-template-columns:repeat(5,1fr);background:#0a5480}
+nav button{margin:0;padding:13px 2px;background:none;border-radius:0;font-size:12px;color:#d3e9f5}
+nav button.ativo{background:#fff;color:#0a5480}
+main{max-width:900px;margin:auto;padding:10px}
+section{background:#fff;border-radius:12px;padding:14px;margin:10px 0}
+h2{margin:4px 0 10px;color:#0a5480;font-size:19px}
+label{display:block;font-size:13px;margin-top:8px;color:#444}
+input,select,textarea{width:100%;padding:12px;border:1px solid #bbb;border-radius:8px;font-size:16px;background:#fff}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+button{width:100%;padding:15px;margin-top:14px;border:0;border-radius:10px;background:#127aaf;color:#fff;font-size:16px;font-weight:bold}
+button.sec{background:#555}
+button.amarelo{background:#f5b700;color:#333}
+button.verde{background:#1e9e4a}
+.aba{display:none}.aba.ativa{display:block}
+.cartao{position:relative;background:#f7fafc;border:1px solid #dde8ef;border-left:6px solid #f5b700;border-radius:10px;padding:10px;margin:8px 0;font-size:14px;line-height:1.5}
+.cartao button{width:auto;padding:8px 14px;margin:6px 6px 0 0;font-size:13px}
+.resumo{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.resumo div{background:#e3f0f8;border-radius:10px;padding:10px}
+.resumo small{display:block;color:#555;font-size:12px}
+.resumo b{font-size:17px;color:#0a5480}
+#telaLogin{position:fixed;inset:0;background:#127aaf;z-index:100;display:flex;align-items:center;justify-content:center;padding:16px}
+#telaLogin .caixa{background:#fff;border-radius:14px;padding:22px;width:100%;max-width:380px;text-align:center}
+#telaLogin h1{color:#0a5480;margin:0;font-size:23px}
+#telaLogin p{color:#555;font-size:14px}
+#erroLogin{color:#c0392b;font-size:14px;min-height:18px;margin-top:10px}
+#pin{text-align:center;font-size:28px;letter-spacing:8px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{border:1px solid #ccc;padding:6px;text-align:left}
+details{margin-top:14px;border-top:1px solid #ddd;padding-top:10px}
+summary{font-weight:bold;color:#0a5480;padding:8px 0}
+@media print{body>*{display:none}#impressao{display:block!important}}
+#impressao{display:none;color:#000;padding:30px;font-family:Arial}
+#impressao h1{color:#0a5480;text-align:center;margin:0}
+#impressao h2{text-align:center;color:#000}
+#impressao .linha{margin:14px 0;font-size:15px;line-height:1.6}
+#impressao .assinatura{margin-top:70px;text-align:center}
+</style>
+</head>
+<body>
+
+<div id="telaLogin">
+ <div class="caixa">
+  <h1>Portal dos Ventos</h1>
+  <p>Sistema de Gestão do Condomínio</p>
+  <label>Quem está entrando?</label>
+  <select id="quemEntra"></select>
+  <label id="rotuloPin">PIN de 4 dígitos</label>
+  <input id="pin" type="password" inputmode="numeric" maxlength="8">
+  <button onclick="entrar()">Entrar</button>
+  <div id="erroLogin"></div>
+  <small style="color:#999">Versão 1</small>
+ </div>
+</div>
+
+<header>
+<h1>Portal dos Ventos</h1>
+<small id="quemLogado"></small><br>
+<button id="btnSair" onclick="sair()">Trocar usuário</button>
+</header>
+<nav>
+<button id="btnPonto" class="ativo" onclick="aba('ponto')">Ponto</button>
+<button id="btnEncomendas" onclick="aba('encomendas')">Encomendas</button>
+<button id="btnCasas" onclick="aba('casas')">Casas</button>
+<button id="btnMultas" onclick="aba('multas')">Multas</button>
+<button id="btnSindico" onclick="aba('sindico')">Síndico</button>
+</nav>
+<main>
+
+<div id="ponto" class="aba ativa">
+<section>
+<h2>Meu ponto</h2>
+<div id="statusPonto"></div>
+<div id="botoesPonto"></div>
+</section>
+<section>
+<h2>Resumo de hoje</h2>
+<div class="resumo" id="resumoPonto"></div>
+<details><summary id="qtdJornadas"></summary><div id="listaJornadas"></div></details>
+</section>
+</div>
+
+<div id="encomendas" class="aba">
+<section>
+<h2>Chegou encomenda</h2>
+<div class="grid">
+<div><label>Número da casa</label><input id="eCasa" type="number" min="1" max="168" oninput="mostrarMorador()"></div>
+<div><label>Morador</label><input id="eMorador" readonly placeholder="Aparece sozinho"></div>
+<div><label>De onde veio</label>
+<select id="eOrigem"><option>Mercado Livre</option><option>Shopee</option><option>Amazon</option><option>Correios</option><option>iFood</option><option>Outro</option></select></div>
+<div><label>Quantidade</label><input id="eQtd" type="number" value="1" min="1"></div>
+</div>
+<label>Observação (opcional)</label>
+<input id="eObs" placeholder="Ex.: caixa grande, frágil">
+<button onclick="addEncomenda()">Registrar chegada</button>
+</section>
+<section>
+<h2 id="tituloPendentes"></h2>
+<div id="listaPendentes"></div>
+<button class="verde" onclick="avisoWhats()">Enviar aviso no WhatsApp</button>
+<details><summary>Ver entregues</summary><div id="listaEntregues"></div></details>
+</section>
+</div>
+
+<div id="casas" class="aba">
+<section>
+<h2>Casas e moradores</h2>
+<label>Buscar casa</label>
+<input id="buscaCasa" type="number" placeholder="Digite o número da casa" oninput="mostrarCasas()">
+<div id="listaCasas"></div>
+</section>
+</div>
+
+<div id="multas" class="aba">
+<section>
+<h2>Nova multa</h2>
+<div class="grid">
+<div><label>Casa</label><input id="mCasa" type="number" min="1" max="168"></div>
+<div><label>Valor (R$)</label><input id="mValor" type="number" step="0.01"></div>
+<div><label>Data da ocorrência</label><input id="mData" type="date"></div>
+<div><label>Artigo do regimento</label><input id="mArtigo" placeholder="Ex.: Art. 12"></div>
+</div>
+<label>Motivo</label>
+<textarea id="mMotivo" rows="3" placeholder="Ex.: som alto após as 22h"></textarea>
+<button onclick="addMulta()">Registrar multa</button>
+</section>
+<section>
+<h2>Multas registradas</h2>
+<div id="listaMultas"></div>
+</section>
+</div>
+
+<div id="sindico" class="aba">
+<section>
+<h2>Folha de ponto do mês</h2>
+<div class="grid">
+<div><label>Funcionário</label><select id="fFuncionario"></select></div>
+<div><label>Mês</label><input id="fMes" type="month"></div>
+</div>
+<button onclick="folhaPonto()">Gerar folha de ponto</button>
+<div id="resultadoFolha" style="margin-top:12px"></div>
+</section>
+<section>
+<h2>Funcionários e senhas</h2>
+<div id="listaFuncionarios"></div>
+<div class="grid">
+<div><label>Nome do novo funcionário</label><input id="novoNome"></div>
+<div><label>PIN (4 dígitos)</label><input id="novoPin" inputmode="numeric" maxlength="4"></div>
+</div>
+<button class="sec" onclick="addFuncionario()">Adicionar funcionário</button>
+<label>Trocar senha do síndico</label>
+<input id="novaSenhaSindico" type="password">
+<button class="sec" onclick="trocarSenhaSindico()">Salvar nova senha</button>
+</section>
+</div>
+</main>
+<div id="impressao"></div>
+
+<script>
+const $=id=>document.getElementById(id);
+const esc=t=>String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const moeda=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+function padrao(){
+  let casas={}; for(let i=1;i<=168;i++) casas[i]='';
+  return {senhaSindico:'1234',
+    funcionarios:[{id:'f1',nome:'Zelador',pin:'1111'},{id:'f2',nome:'Faxineira',pin:'2222'}],
+    casas:casas,jornadas:[],encomendas:[],multas:[]};
+}
+let dados;
+try{dados=JSON.parse(localStorage.getItem('portalVentos'))||padrao()}catch(e){dados=padrao()}
+let usuario=null; // {tipo:'sindico'} ou {tipo:'funcionario',id,nome}
+function salvar(){localStorage.setItem('portalVentos',JSON.stringify(dados));mostrar()}
+function novoId(){return Date.now()+'-'+Math.random().toString(36).slice(2)}
+
+/* LOGIN */
+function montarLogin(){
+  $('quemEntra').innerHTML=dados.funcionarios.map(f=>'<option value="'+f.id+'">'+esc(f.nome)+'</option>').join('')
+    +'<option value="sindico">Síndico</option>';
+  $('quemEntra').onchange=()=>{$('rotuloPin').textContent=$('quemEntra').value==='sindico'?'Senha do síndico':'PIN de 4 dígitos'};
+}
+function entrar(){
+  let quem=$('quemEntra').value, pin=$('pin').value.trim();
+  if(quem==='sindico'){
+    if(pin!==dados.senhaSindico){$('erroLogin').textContent='Senha incorreta.';return}
+    usuario={tipo:'sindico',nome:'Síndico'};
+  }else{
+    let f=dados.funcionarios.find(x=>x.id===quem);
+    if(!f||pin!==f.pin){$('erroLogin').textContent='PIN incorreto.';return}
+    usuario={tipo:'funcionario',id:f.id,nome:f.nome};
+  }
+  $('pin').value='';$('erroLogin').textContent='';
+  $('telaLogin').style.display='none';
+  $('quemLogado').textContent='Olá, '+usuario.nome;
+  document.querySelectorAll('nav button').forEach(b=>b.style.display='');
+  if(usuario.tipo!=='sindico'){$('btnMultas').style.display='none';$('btnSindico').style.display='none'}
+  aba('ponto');mostrar();
+}
+function sair(){usuario=null;$('telaLogin').style.display='flex';montarLogin()}
+let timerTrava=null;
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden) timerTrava=setTimeout(()=>{if(usuario)sair()},5*60000);
+  else clearTimeout(timerTrava);
+});
+function aba(nome){
+  document.querySelectorAll('.aba').forEach(e=>e.classList.remove('ativa'));
+  $(nome).classList.add('ativa');
+  document.querySelectorAll('nav button').forEach(e=>e.classList.remove('ativo'));
+  let mapa={ponto:'btnPonto',encomendas:'btnEncomendas',casas:'btnCasas',multas:'btnMultas',sindico:'btnSindico'};
+  $(mapa[nome]).classList.add('ativo');window.scrollTo(0,0);
+}
+
+/* PONTO */
+function minhaJornada(){
+  if(!usuario||usuario.tipo!=='funcionario')return null;
+  let lista=dados.jornadas.filter(j=>j.funcionarioId===usuario.id);
+  let j=lista[lista.length-1];return (j&&!j.fim)?j:null;
+}
+function baterPonto(acao){
+  if(usuario.tipo!=='funcionario'){alert('O ponto é só dos funcionários. Entre com o PIN do zelador ou da faxineira.');return}
+  let agora=new Date().toISOString(),j=minhaJornada();
+  if(acao==='iniciar'){
+    dados.jornadas.push({id:novoId(),funcionarioId:usuario.id,nome:usuario.nome,inicio:agora,fim:'',almocoInicio:'',almocoFim:''});
+  }else if(!j){return}
+  else if(acao==='almoco'){j.almocoInicio=agora}
+  else if(acao==='voltar'){j.almocoFim=agora}
+  else if(acao==='encerrar'){j.fim=agora}
+  salvar();
+}
+function minutos(a,b){return Math.max(0,Math.round((new Date(b)-new Date(a))/60000))}
+function fmtMin(m){return Math.floor(m/60)+'h'+String(m%60).padStart(2,'0')}
+function horasJornada(j){
+  let fim=j.fim||new Date().toISOString();
+  let almoco=j.almocoInicio?minutos(j.almocoInicio,j.almocoFim||fim):0;
+  return {total:minutos(j.inicio,fim),almoco:almoco,trabalhadas:minutos(j.inicio,fim)-almoco};
+}
+function mostrarPonto(){
+  if(!usuario)return;
+  if(usuario.tipo==='sindico'){
+    $('statusPonto').innerHTML='<p>Você está como síndico. A folha de ponto fica na aba <b>Síndico</b>.</p>';
+    $('botoesPonto').innerHTML='';$('resumoPonto').innerHTML='';$('listaJornadas').innerHTML='';
+    $('qtdJornadas').textContent='Jornadas registradas ('+dados.jornadas.length+')';
+    return;
+  }
+  let j=minhaJornada();
+  let emAlmoco=j&&j.almocoInicio&&!j.almocoFim;
+  $('statusPonto').innerHTML=!j?'<p>Fora de jornada.</p>'
+    :'<p><b>Em jornada</b> desde '+new Date(j.inicio).toLocaleString('pt-BR')+(emAlmoco?'<br>Agora: <b>almoço</b>':'')+'</p>';
+  $('botoesPonto').innerHTML=!j?'<button onclick="baterPonto(\'iniciar\')">Iniciar jornada</button>'
+    :emAlmoco?'<button onclick="baterPonto(\'voltar\')">Voltar do almoço</button>'
+    :(j.almocoFim?'':'<button class="amarelo" onclick="baterPonto(\'almoco\')">Sair para o almoço</button>')
+     +'<button class="sec" onclick="baterPonto(\'encerrar\')">Encerrar jornada</button>';
+  let hoje=new Date().toDateString();
+  let doDia=dados.jornadas.filter(x=>x.funcionarioId===usuario.id&&new Date(x.inicio).toDateString()===hoje);
+  let soma={total:0,almoco:0,trabalhadas:0};
+  doDia.forEach(x=>{let h=horasJornada(x);Object.keys(soma).forEach(k=>soma[k]+=h[k])});
+  $('resumoPonto').innerHTML='<div><small>Jornada</small><b>'+fmtMin(soma.total)+'</b></div>'
+    +'<div><small>Almoço</small><b>'+fmtMin(soma.almoco)+'</b></div>'
+    +'<div><small>Horas trabalhadas</small><b>'+fmtMin(soma.trabalhadas)+'</b></div>';
+  let minhas=dados.jornadas.filter(x=>x.funcionarioId===usuario.id);
+  $('qtdJornadas').textContent='Ver minhas jornadas ('+minhas.length+')';
+  $('listaJornadas').innerHTML=minhas.slice().reverse().map(x=>{
+    let h=horasJornada(x);
+    return '<div class="cartao"><b>'+new Date(x.inicio).toLocaleString('pt-BR')+'</b><br>'
+      +(x.fim?'Fim '+new Date(x.fim).toLocaleString('pt-BR'):'Em andamento')
+      +'<br>Trabalhadas '+fmtMin(h.trabalhadas)+' | Almoço '+fmtMin(h.almoco)+'</div>';
+  }).join('')||'<div class="cartao">Nenhuma ainda</div>';
+}
+
+/* ENCOMENDAS */
+function mostrarMorador(){$('eMorador').value=dados.casas[$('eCasa').value]||''}
+function addEncomenda(){
+  let casa=Number($('eCasa').value);
+  if(!casa||casa<1||casa>168){alert('Informe a casa, de 1 a 168.');return}
+  dados.encomendas.push({id:novoId(),casa:casa,origem:$('eOrigem').value,
+    qtd:Number($('eQtd').value)||1,obs:$('eObs').value.trim(),
+    chegada:new Date().toISOString(),recebidoPor:usuario.nome,
+    entrega:'',retiradoPor:'',entreguePor:''});
+  $('eCasa').value='';$('eMorador').value='';$('eObs').value='';$('eQtd').value=1;
+  salvar();alert('Encomenda da casa '+casa+' registrada!');
+}
+function entregar(id){
+  let e=dados.encomendas.find(x=>x.id===id);if(!e)return;
+  let quem=prompt('Quem retirou? (nome)',dados.casas[e.casa]||'');
+  if(quem===null)return;
+  e.entrega=new Date().toISOString();e.retiradoPor=quem;e.entreguePor=usuario.nome;
+  salvar();
+}
+function mostrarEncomendas(){
+  let pend=dados.encomendas.filter(e=>!e.entrega).sort((a,b)=>a.casa-b.casa);
+  $('tituloPendentes').textContent='Na portaria agora ('+pend.length+')';
+  $('listaPendentes').innerHTML=pend.map(e=>
+    '<div class="cartao"><b>Casa '+e.casa+'</b>'+(dados.casas[e.casa]?' - '+esc(dados.casas[e.casa]):'')
+    +'<br>'+e.qtd+'x '+esc(e.origem)+(e.obs?' - '+esc(e.obs):'')
+    +'<br>Chegou '+new Date(e.chegada).toLocaleString('pt-BR')+' - recebido por '+esc(e.recebidoPor)
+    +'<br><button class="verde" onclick="entregar(\''+e.id+'\')">Morador retirou</button></div>'
+  ).join('')||'<div class="cartao">Nenhuma encomenda esperando.</div>';
+  $('listaEntregues').innerHTML=dados.encomendas.filter(e=>e.entrega).slice().reverse().map(e=>
+    '<div class="cartao"><b>Casa '+e.casa+'</b> - '+e.qtd+'x '+esc(e.origem)
+    +'<br>Entregue '+new Date(e.entrega).toLocaleString('pt-BR')+' para '+esc(e.retiradoPor||'-')
+    +' por '+esc(e.entreguePor)+'</div>').join('')||'<div class="cartao">Nenhuma ainda</div>';
+}
+function avisoWhats(){
+  let pend=dados.encomendas.filter(e=>!e.entrega);
+  if(!pend.length){alert('Não há encomendas pendentes.');return}
+  let porCasa={};
+  pend.forEach(e=>{porCasa[e.casa]=(porCasa[e.casa]||[]);porCasa[e.casa].push(e.qtd+'x '+e.origem)});
+  let texto='📦 *Encomendas na portaria - Portal dos Ventos*\n\n'
+    +Object.keys(porCasa).sort((a,b)=>a-b).map(c=>'Casa '+c+': '+porCasa[c].join(', ')).join('\n')
+    +'\n\nPor favor, retirar na portaria. Obrigado!';
+  window.open('https://wa.me/?text='+encodeURIComponent(texto),'_blank');
+}
+
+/* CASAS */
+function mostrarCasas(){
+  let busca=$('buscaCasa').value;
+  let html='';
+  for(let i=1;i<=168;i++){
+    if(busca&&String(i)!==busca)continue;
+    html+='<div class="cartao"><b>Casa '+i+'</b>'
+      +'<input value="'+esc(dados.casas[i]||'')+'" placeholder="Nome do morador" onchange="salvarMorador('+i+',this.value)"></div>';
+    if(!busca&&i>=20){html+='<p style="color:#666">Mostrando as 20 primeiras. Use a busca para achar a casa.</p>';break}
+  }
+  $('listaCasas').innerHTML=html||'<div class="cartao">Casa não encontrada.</div>';
+}
+function salvarMorador(casa,nome){dados.casas[casa]=nome.trim();salvar()}
+
+/* MULTAS */
+function addMulta(){
+  let casa=Number($('mCasa').value);
+  if(!casa||casa<1||casa>168){alert('Informe a casa, de 1 a 168.');return}
+  if(!$('mMotivo').value.trim()){alert('Descreva o motivo.');return}
+  dados.multas.push({id:novoId(),casa:casa,valor:Number($('mValor').value)||0,
+    data:$('mData').value||new Date().toISOString().slice(0,10),
+    artigo:$('mArtigo').value.trim(),motivo:$('mMotivo').value.trim(),situacao:'Pendente'});
+  $('mCasa').value='';$('mValor').value='';$('mArtigo').value='';$('mMotivo').value='';
+  salvar();alert('Multa registrada!');
+}
+function situacaoMulta(id){
+  let m=dados.multas.find(x=>x.id===id);if(!m)return;
+  m.situacao=m.situacao==='Pendente'?'Paga':'Pendente';salvar();
+}
+function mostrarMultas(){
+  $('listaMultas').innerHTML=dados.multas.slice().reverse().map(m=>
+    '<div class="cartao"><b>Casa '+m.casa+'</b>'+(dados.casas[m.casa]?' - '+esc(dados.casas[m.casa]):'')
+    +' - '+moeda(m.valor)+' - <b>'+m.situacao+'</b><br>'
+    +m.data.split('-').reverse().join('/')+' - '+esc(m.motivo)
+    +'<br><button onclick="pdfMulta(\''+m.id+'\')">Gerar PDF</button>'
+    +'<button class="sec" onclick="situacaoMulta(\''+m.id+'\')">Marcar '+(m.situacao==='Pendente'?'paga':'pendente')+'</button></div>'
+  ).join('')||'<div class="cartao">Nenhuma multa registrada.</div>';
+}
+function pdfMulta(id){
+  let m=dados.multas.find(x=>x.id===id);if(!m)return;
+  $('impressao').innerHTML='<h1>Condomínio Portal dos Ventos</h1><h2>Notificação de Multa</h2>'
+    +'<div class="linha"><b>Casa:</b> '+m.casa+(dados.casas[m.casa]?' - '+esc(dados.casas[m.casa]):'')+'</div>'
+    +'<div class="linha"><b>Data da ocorrência:</b> '+m.data.split('-').reverse().join('/')+'</div>'
+    +(m.artigo?'<div class="linha"><b>Fundamento:</b> '+esc(m.artigo)+' do Regimento Interno</div>':'')
+    +'<div class="linha"><b>Motivo:</b> '+esc(m.motivo)+'</div>'
+    +'<div class="linha"><b>Valor da multa:</b> '+moeda(m.valor)+'</div>'
+    +'<div class="linha">O morador poderá apresentar defesa à administração no prazo previsto no Regimento Interno.</div>'
+    +'<div class="assinatura">___________________________<br>Síndico - Condomínio Portal dos Ventos</div>';
+  window.print();
+}
+
+/* SÍNDICO */
+function mostrarSindico(){
+  $('fFuncionario').innerHTML=dados.funcionarios.map(f=>'<option value="'+f.id+'">'+esc(f.nome)+'</option>').join('');
+  if(!$('fMes').value)$('fMes').value=new Date().toISOString().slice(0,7);
+  $('listaFuncionarios').innerHTML=dados.funcionarios.map(f=>
+    '<div class="cartao"><b>'+esc(f.nome)+'</b> - PIN '+esc(f.pin)
+    +'<br><button class="sec" onclick="trocarPin(\''+f.id+'\')">Trocar PIN</button></div>').join('');
+}
+function folhaPonto(){
+  let id=$('fFuncionario').value,mes=$('fMes').value;
+  let lista=dados.jornadas.filter(j=>j.funcionarioId===id&&j.inicio.slice(0,7)===mes);
+  let total=0;
+  let linhas=lista.map(j=>{
+    let h=horasJornada(j);total+=h.trabalhadas;
+    return '<tr><td>'+new Date(j.inicio).toLocaleDateString('pt-BR')+'</td>'
+      +'<td>'+new Date(j.inicio).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+'</td>'
+      +'<td>'+(j.almocoInicio?new Date(j.almocoInicio).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):'-')+'</td>'
+      +'<td>'+(j.almocoFim?new Date(j.almocoFim).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):'-')+'</td>'
+      +'<td>'+(j.fim?new Date(j.fim).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):'em aberto')+'</td>'
+      +'<td>'+fmtMin(h.trabalhadas)+'</td></tr>';
+  }).join('');
+  $('resultadoFolha').innerHTML='<table><tr><th>Data</th><th>Entrada</th><th>Almoço</th><th>Retorno</th><th>Saída</th><th>Horas</th></tr>'
+    +(linhas||'<tr><td colspan="6">Nenhum registro neste mês.</td></tr>')
+    +'</table><p><b>Total do mês: '+fmtMin(total)+'</b></p>'
+    +'<button class="sec" onclick="pdfFolha()">Imprimir / PDF</button>';
+  window._folhaHTML=$('resultadoFolha').innerHTML;
+}
+function pdfFolha(){
+  let nome=dados.funcionarios.find(f=>f.id===$('fFuncionario').value).nome;
+  $('impressao').innerHTML='<h1>Condomínio Portal dos Ventos</h1><h2>Folha de Ponto - '+esc(nome)+' - '+$('fMes').value.split('-').reverse().join('/')+'</h2>'+window._folhaHTML;
+  window.print();
+}
+function addFuncionario(){
+  let nome=$('novoNome').value.trim(),pin=$('novoPin').value.trim();
+  if(!nome||pin.length!==4){alert('Informe o nome e um PIN de 4 dígitos.');return}
+  dados.funcionarios.push({id:novoId(),nome:nome,pin:pin});
+  $('novoNome').value='';$('novoPin').value='';salvar();montarLogin();
+}
+function trocarPin(id){
+  let f=dados.funcionarios.find(x=>x.id===id);
+  let pin=prompt('Novo PIN de '+f.nome+' (4 dígitos):',f.pin);
+  if(pin===null)return;
+  if(pin.trim().length!==4){alert('O PIN precisa ter 4 dígitos.');return}
+  f.pin=pin.trim();salvar();
+}
+function trocarSenhaSindico(){
+  let s=$('novaSenhaSindico').value.trim();
+  if(s.length<4){alert('Use pelo menos 4 caracteres.');return}
+  dados.senhaSindico=s;$('novaSenhaSindico').value='';salvar();alert('Senha do síndico trocada!');
+}
+
+function mostrar(){mostrarPonto();mostrarEncomendas();mostrarCasas();mostrarMultas();mostrarSindico()}
+montarLogin();mostrar();
+</script>
+</body>
+</html>
+<!-- Portal dos Ventos - Versao 1 -->
