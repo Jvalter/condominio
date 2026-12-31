@@ -5,12 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Portal dos Ventos</title>
 <meta name="theme-color" content="#127aaf">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Portal dos Ventos">
 <style>
 *{box-sizing:border-box}
 body{font-family:Arial,sans-serif;margin:0;background:#eef5f9;color:#222;padding-bottom:24px}
-header{background:#127aaf;color:#fff;padding:12px;text-align:center}
-header h1{margin:0;font-size:21px}
-header small{opacity:.9}
+header{background:#fff;color:#0a5480;padding:10px;text-align:center;border-bottom:3px solid #127aaf}
+header img{width:200px;max-width:70%;display:block;margin:0 auto 4px}
+header small{color:#555}
 #btnSair{width:auto;padding:6px 14px;margin:6px 0 0;font-size:13px;background:#0a5480}
 nav{position:sticky;top:0;z-index:10;display:grid;grid-template-columns:repeat(5,1fr);background:#0a5480}
 nav button{margin:0;padding:13px 2px;background:none;border-radius:0;font-size:12px;color:#d3e9f5}
@@ -28,14 +34,15 @@ button.verde{background:#1e9e4a}
 .aba{display:none}.aba.ativa{display:block}
 .cartao{position:relative;background:#f7fafc;border:1px solid #dde8ef;border-left:6px solid #f5b700;border-radius:10px;padding:10px;margin:8px 0;font-size:14px;line-height:1.5}
 .cartao button{width:auto;padding:8px 14px;margin:6px 6px 0 0;font-size:13px}
+.cartao input{margin-top:6px}
 .resumo{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .resumo div{background:#e3f0f8;border-radius:10px;padding:10px}
 .resumo small{display:block;color:#555;font-size:12px}
 .resumo b{font-size:17px;color:#0a5480}
 #telaLogin{position:fixed;inset:0;background:#127aaf;z-index:100;display:flex;align-items:center;justify-content:center;padding:16px}
 #telaLogin .caixa{background:#fff;border-radius:14px;padding:22px;width:100%;max-width:380px;text-align:center}
-#telaLogin h1{color:#0a5480;margin:0;font-size:23px}
-#telaLogin p{color:#555;font-size:14px}
+#telaLogin img{width:240px;max-width:85%;display:block;margin:0 auto 6px}
+#telaLogin p{color:#555;font-size:14px;margin:4px 0}
 #erroLogin{color:#c0392b;font-size:14px;min-height:18px;margin-top:10px}
 #pin{text-align:center;font-size:28px;letter-spacing:8px}
 table{width:100%;border-collapse:collapse;font-size:13px}
@@ -54,7 +61,7 @@ summary{font-weight:bold;color:#0a5480;padding:8px 0}
 
 <div id="telaLogin">
  <div class="caixa">
-  <h1>Portal dos Ventos</h1>
+  <img src="logo.png" alt="Portal dos Ventos">
   <p>Sistema de Gestão do Condomínio</p>
   <label>Quem está entrando?</label>
   <select id="quemEntra"></select>
@@ -62,12 +69,12 @@ summary{font-weight:bold;color:#0a5480;padding:8px 0}
   <input id="pin" type="password" inputmode="numeric" maxlength="8">
   <button onclick="entrar()">Entrar</button>
   <div id="erroLogin"></div>
-  <small style="color:#999">Versão 1</small>
+  <small style="color:#999">Versão 2</small>
  </div>
 </div>
 
 <header>
-<h1>Portal dos Ventos</h1>
+<img src="logo.png" alt="Portal dos Ventos">
 <small id="quemLogado"></small><br>
 <button id="btnSair" onclick="sair()">Trocar usuário</button>
 </header>
@@ -110,7 +117,6 @@ summary{font-weight:bold;color:#0a5480;padding:8px 0}
 <section>
 <h2 id="tituloPendentes"></h2>
 <div id="listaPendentes"></div>
-<button class="verde" onclick="avisoWhats()">Enviar aviso no WhatsApp</button>
 <details><summary>Ver entregues</summary><div id="listaEntregues"></div></details>
 </section>
 </div>
@@ -171,19 +177,28 @@ summary{font-weight:bold;color:#0a5480;padding:8px 0}
 
 <script>
 const $=id=>document.getElementById(id);
-const esc=t=>String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const esc=t=>String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const moeda=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 function padrao(){
-  let casas={}; for(let i=1;i<=168;i++) casas[i]='';
+  let casas={}; for(let i=1;i<=168;i++) casas[i]={nome:'',telefone:''};
   return {senhaSindico:'1234',
-    funcionarios:[{id:'f1',nome:'Zelador',pin:'1111'},{id:'f2',nome:'Faxineira',pin:'2222'}],
+    funcionarios:[{id:'f1',nome:'Zelador',pin:'1111'},{id:'f2',nome:'Auxiliar de Serviços Gerais',pin:'2222'}],
     casas:casas,jornadas:[],encomendas:[],multas:[]};
 }
 let dados;
 try{dados=JSON.parse(localStorage.getItem('portalVentos'))||padrao()}catch(e){dados=padrao()}
-let usuario=null; // {tipo:'sindico'} ou {tipo:'funcionario',id,nome}
+/* Migração da Versão 1 */
+dados.funcionarios.forEach(f=>{if(f.nome==='Faxineira')f.nome='Auxiliar de Serviços Gerais'});
+for(let i=1;i<=168;i++){
+  if(typeof dados.casas[i]==='string') dados.casas[i]={nome:dados.casas[i],telefone:''};
+  if(!dados.casas[i]) dados.casas[i]={nome:'',telefone:''};
+}
+localStorage.setItem('portalVentos',JSON.stringify(dados));
+let usuario=null;
 function salvar(){localStorage.setItem('portalVentos',JSON.stringify(dados));mostrar()}
 function novoId(){return Date.now()+'-'+Math.random().toString(36).slice(2)}
+function nomeMorador(casa){return (dados.casas[casa]&&dados.casas[casa].nome)||''}
+function telMorador(casa){return (dados.casas[casa]&&dados.casas[casa].telefone)||''}
 
 /* LOGIN */
 function montarLogin(){
@@ -229,7 +244,7 @@ function minhaJornada(){
   let j=lista[lista.length-1];return (j&&!j.fim)?j:null;
 }
 function baterPonto(acao){
-  if(usuario.tipo!=='funcionario'){alert('O ponto é só dos funcionários. Entre com o PIN do zelador ou da faxineira.');return}
+  if(usuario.tipo!=='funcionario'){alert('O ponto é só dos funcionários. Entre com o PIN do zelador ou da auxiliar de serviços gerais.');return}
   let agora=new Date().toISOString(),j=minhaJornada();
   if(acao==='iniciar'){
     dados.jornadas.push({id:novoId(),funcionarioId:usuario.id,nome:usuario.nome,inicio:agora,fim:'',almocoInicio:'',almocoFim:''});
@@ -280,20 +295,37 @@ function mostrarPonto(){
 }
 
 /* ENCOMENDAS */
-function mostrarMorador(){$('eMorador').value=dados.casas[$('eCasa').value]||''}
+function mostrarMorador(){$('eMorador').value=nomeMorador($('eCasa').value)}
 function addEncomenda(){
   let casa=Number($('eCasa').value);
   if(!casa||casa<1||casa>168){alert('Informe a casa, de 1 a 168.');return}
-  dados.encomendas.push({id:novoId(),casa:casa,origem:$('eOrigem').value,
+  let e={id:novoId(),casa:casa,origem:$('eOrigem').value,
     qtd:Number($('eQtd').value)||1,obs:$('eObs').value.trim(),
     chegada:new Date().toISOString(),recebidoPor:usuario.nome,
-    entrega:'',retiradoPor:'',entreguePor:''});
+    entrega:'',retiradoPor:'',entreguePor:'',avisado:false};
+  dados.encomendas.push(e);
   $('eCasa').value='';$('eMorador').value='';$('eObs').value='';$('eQtd').value=1;
-  salvar();alert('Encomenda da casa '+casa+' registrada!');
+  salvar();
+  if(telMorador(casa)){
+    if(confirm('Encomenda da casa '+casa+' registrada!\n\nAvisar o morador no WhatsApp agora?')) avisarWhats(e.id);
+  }else{
+    alert('Encomenda da casa '+casa+' registrada!\n\nEssa casa ainda não tem WhatsApp cadastrado. Cadastre na aba Casas para poder avisar.');
+  }
+}
+function avisarWhats(id){
+  let e=dados.encomendas.find(x=>x.id===id);if(!e)return;
+  let tel=telMorador(e.casa).replace(/\D/g,'');
+  if(!tel){alert('A casa '+e.casa+' não tem WhatsApp cadastrado. Cadastre na aba Casas.');return}
+  if(!tel.startsWith('55'))tel='55'+tel;
+  let nome=nomeMorador(e.casa);
+  let texto='Olá'+(nome?', '+nome:'')+'! 📦 Chegou uma encomenda pra você aqui na portaria do Portal dos Ventos: '
+    +e.qtd+'x '+e.origem+(e.obs?' ('+e.obs+')':'')+'.\n\nPor favor, retirar na portaria. Obrigado!';
+  e.avisado=true;salvar();
+  window.open('https://wa.me/'+tel+'?text='+encodeURIComponent(texto),'_blank');
 }
 function entregar(id){
   let e=dados.encomendas.find(x=>x.id===id);if(!e)return;
-  let quem=prompt('Quem retirou? (nome)',dados.casas[e.casa]||'');
+  let quem=prompt('Quem retirou? (nome)',nomeMorador(e.casa));
   if(quem===null)return;
   e.entrega=new Date().toISOString();e.retiradoPor=quem;e.entreguePor=usuario.nome;
   salvar();
@@ -302,25 +334,17 @@ function mostrarEncomendas(){
   let pend=dados.encomendas.filter(e=>!e.entrega).sort((a,b)=>a.casa-b.casa);
   $('tituloPendentes').textContent='Na portaria agora ('+pend.length+')';
   $('listaPendentes').innerHTML=pend.map(e=>
-    '<div class="cartao"><b>Casa '+e.casa+'</b>'+(dados.casas[e.casa]?' - '+esc(dados.casas[e.casa]):'')
+    '<div class="cartao"><b>Casa '+e.casa+'</b>'+(nomeMorador(e.casa)?' - '+esc(nomeMorador(e.casa)):'')
     +'<br>'+e.qtd+'x '+esc(e.origem)+(e.obs?' - '+esc(e.obs):'')
     +'<br>Chegou '+new Date(e.chegada).toLocaleString('pt-BR')+' - recebido por '+esc(e.recebidoPor)
-    +'<br><button class="verde" onclick="entregar(\''+e.id+'\')">Morador retirou</button></div>'
+    +(e.avisado?'<br>✅ Morador avisado no WhatsApp':'')
+    +'<br><button class="verde" onclick="avisarWhats(\''+e.id+'\')">Avisar no WhatsApp</button>'
+    +'<button onclick="entregar(\''+e.id+'\')">Morador retirou</button></div>'
   ).join('')||'<div class="cartao">Nenhuma encomenda esperando.</div>';
   $('listaEntregues').innerHTML=dados.encomendas.filter(e=>e.entrega).slice().reverse().map(e=>
     '<div class="cartao"><b>Casa '+e.casa+'</b> - '+e.qtd+'x '+esc(e.origem)
     +'<br>Entregue '+new Date(e.entrega).toLocaleString('pt-BR')+' para '+esc(e.retiradoPor||'-')
     +' por '+esc(e.entreguePor)+'</div>').join('')||'<div class="cartao">Nenhuma ainda</div>';
-}
-function avisoWhats(){
-  let pend=dados.encomendas.filter(e=>!e.entrega);
-  if(!pend.length){alert('Não há encomendas pendentes.');return}
-  let porCasa={};
-  pend.forEach(e=>{porCasa[e.casa]=(porCasa[e.casa]||[]);porCasa[e.casa].push(e.qtd+'x '+e.origem)});
-  let texto='📦 *Encomendas na portaria - Portal dos Ventos*\n\n'
-    +Object.keys(porCasa).sort((a,b)=>a-b).map(c=>'Casa '+c+': '+porCasa[c].join(', ')).join('\n')
-    +'\n\nPor favor, retirar na portaria. Obrigado!';
-  window.open('https://wa.me/?text='+encodeURIComponent(texto),'_blank');
 }
 
 /* CASAS */
@@ -330,12 +354,13 @@ function mostrarCasas(){
   for(let i=1;i<=168;i++){
     if(busca&&String(i)!==busca)continue;
     html+='<div class="cartao"><b>Casa '+i+'</b>'
-      +'<input value="'+esc(dados.casas[i]||'')+'" placeholder="Nome do morador" onchange="salvarMorador('+i+',this.value)"></div>';
+      +'<input value="'+esc(nomeMorador(i))+'" placeholder="Nome do morador" onchange="salvarMorador('+i+',\'nome\',this.value)">'
+      +'<input value="'+esc(telMorador(i))+'" placeholder="WhatsApp com DDD. Ex.: 44 99999-9999" inputmode="tel" onchange="salvarMorador('+i+',\'telefone\',this.value)"></div>';
     if(!busca&&i>=20){html+='<p style="color:#666">Mostrando as 20 primeiras. Use a busca para achar a casa.</p>';break}
   }
   $('listaCasas').innerHTML=html||'<div class="cartao">Casa não encontrada.</div>';
 }
-function salvarMorador(casa,nome){dados.casas[casa]=nome.trim();salvar()}
+function salvarMorador(casa,campo,valor){dados.casas[casa][campo]=valor.trim();salvar()}
 
 /* MULTAS */
 function addMulta(){
@@ -354,7 +379,7 @@ function situacaoMulta(id){
 }
 function mostrarMultas(){
   $('listaMultas').innerHTML=dados.multas.slice().reverse().map(m=>
-    '<div class="cartao"><b>Casa '+m.casa+'</b>'+(dados.casas[m.casa]?' - '+esc(dados.casas[m.casa]):'')
+    '<div class="cartao"><b>Casa '+m.casa+'</b>'+(nomeMorador(m.casa)?' - '+esc(nomeMorador(m.casa)):'')
     +' - '+moeda(m.valor)+' - <b>'+m.situacao+'</b><br>'
     +m.data.split('-').reverse().join('/')+' - '+esc(m.motivo)
     +'<br><button onclick="pdfMulta(\''+m.id+'\')">Gerar PDF</button>'
@@ -364,7 +389,7 @@ function mostrarMultas(){
 function pdfMulta(id){
   let m=dados.multas.find(x=>x.id===id);if(!m)return;
   $('impressao').innerHTML='<h1>Condomínio Portal dos Ventos</h1><h2>Notificação de Multa</h2>'
-    +'<div class="linha"><b>Casa:</b> '+m.casa+(dados.casas[m.casa]?' - '+esc(dados.casas[m.casa]):'')+'</div>'
+    +'<div class="linha"><b>Casa:</b> '+m.casa+(nomeMorador(m.casa)?' - '+esc(nomeMorador(m.casa)):'')+'</div>'
     +'<div class="linha"><b>Data da ocorrência:</b> '+m.data.split('-').reverse().join('/')+'</div>'
     +(m.artigo?'<div class="linha"><b>Fundamento:</b> '+esc(m.artigo)+' do Regimento Interno</div>':'')
     +'<div class="linha"><b>Motivo:</b> '+esc(m.motivo)+'</div>'
@@ -430,4 +455,4 @@ montarLogin();mostrar();
 </script>
 </body>
 </html>
-<!-- Portal dos Ventos - Versao 1 -->
+<!-- Portal dos Ventos - Versao 2 -->
