@@ -114,7 +114,7 @@ summary{font-weight:bold;color:#0a5480;padding:8px 0}
 <button onclick="irParaSindico('menuMudancas')">🚚 Cadastro de mudanças</button>
 <button onclick="irParaSindico('menuFolha')">📋 Folha de ponto</button>
 <button onclick="irParaSindico('menuFuncionarios')">👥 Cadastrar e editar funcionários</button>
-<button onclick="irParaSindico('menuSenha')">🔑 Senha do síndico</button>
+<button onclick="irParaSindico('menuSenha')">🔑 Nome e senha do síndico</button>
 </div>
 </div>
 
@@ -267,7 +267,10 @@ summary{font-weight:bold;color:#0a5480;padding:8px 0}
 </section>
 
 <section class="secaoSindico" id="menuSenha">
-<h2>🔑 Senha do síndico</h2>
+<h2>🔑 Nome e senha do síndico</h2>
+<label>Nome do síndico</label>
+<input id="nomeSindico" placeholder="Ex.: Maria Silva">
+<button onclick="salvarNomeSindico()">Salvar nome</button>
 <label>Nova senha</label>
 <input id="novaSenhaSindico" type="password">
 <button class="sec" onclick="trocarSenhaSindico()">Salvar nova senha</button>
@@ -310,13 +313,14 @@ function mesLocal(d){
 }
 function padrao(){
   let casas={}; for(let i=1;i<=168;i++) casas[i]={nome:'',telefone:''};
-  return {senhaSindico:'1234',
+  return {senhaSindico:'1234',nomeSindico:'',
     funcionarios:[{id:'f1',nome:'Zelador',pin:'1111',telefone:''},{id:'f2',nome:'Auxiliar de Serviços Gerais',pin:'2222',telefone:''}],
     casas:casas,jornadas:[],encomendas:[],multas:[],mudancas:[],excluidos:[],atualizadoEm:0};
 }
 function arrumar(d){
   d=d||padrao();
   if(!d.senhaSindico)d.senhaSindico='1234';
+  if(!d.nomeSindico)d.nomeSindico='';
   if(!Array.isArray(d.funcionarios)||!d.funcionarios.length)d.funcionarios=padrao().funcionarios;
   if(!d.casas)d.casas={};
   if(!Array.isArray(d.jornadas))d.jornadas=[];
@@ -363,6 +367,7 @@ function juntar(local,nuvem){
   }
   return arrumar({
     senhaSindico:maisNovo.senhaSindico,
+    nomeSindico:maisNovo.nomeSindico||local.nomeSindico||nuvem.nomeSindico,
     funcionarios:maisNovo.funcionarios.filter(f=>!excluidos[f.id]),
     casas:casas,
     jornadas:juntarListas(local.jornadas,nuvem.jornadas,excluidos),
@@ -530,7 +535,7 @@ function excluirFuncionario(id){
 function montarLogin(){
   let atual=$('quemEntra').value;
   $('quemEntra').innerHTML=dados.funcionarios.map(f=>'<option value="'+f.id+'">'+esc(f.nome)+'</option>').join('')
-    +'<option value="sindico">Síndico</option>';
+    +'<option value="sindico">Síndico'+(dados.nomeSindico?' - '+esc(dados.nomeSindico):'')+'</option>';
   if(atual)$('quemEntra').value=atual;
   $('quemEntra').onchange=()=>{$('rotuloPin').textContent=$('quemEntra').value==='sindico'?'Senha do síndico':'PIN de 4 dígitos'};
 }
@@ -538,7 +543,7 @@ function entrar(){
   let quem=$('quemEntra').value, pin=$('pin').value.trim();
   if(quem==='sindico'){
     if(pin!==dados.senhaSindico){$('erroLogin').textContent='Senha incorreta.';return}
-    usuario={tipo:'sindico',nome:'Síndico'};
+    usuario={tipo:'sindico',nome:dados.nomeSindico||'Síndico'};
   }else{
     let f=dados.funcionarios.find(x=>x.id===quem);
     if(!f||pin!==f.pin){$('erroLogin').textContent='PIN incorreto.';return}
@@ -798,12 +803,35 @@ function horasJornada(j){
   let almoco=j.almocoInicio?minutos(j.almocoInicio,j.almocoFim||fim):0;
   return {total:minutos(j.inicio,fim),almoco:almoco,trabalhadas:minutos(j.inicio,fim)-almoco};
 }
+function cartaoJornada(x,comNome){
+  let h=horasJornada(x);
+  return '<div class="cartao">'
+    +(comNome?'<b>'+esc(x.nome||'')+'</b><br>':'')
+    +'<b>'+new Date(x.inicio).toLocaleString('pt-BR')+'</b><br>'
+    +(x.almocoInicio?'Almoço '+new Date(x.almocoInicio).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})
+      +(x.almocoFim?' às '+new Date(x.almocoFim).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):' (em almoço)')+'<br>':'')
+    +(x.fim?'Fim '+new Date(x.fim).toLocaleString('pt-BR'):'Em andamento')
+    +'<br>Trabalhadas '+fmtMin(h.trabalhadas)+' | Almoço '+fmtMin(h.almoco)
+    +(ehSindico()?'<br><button class="vermelho" onclick="excluirItem(\'jornadas\',\''+x.id+'\')">🗑 Excluir registro</button>':'')
+    +'</div>';
+}
 function mostrarPonto(){
   if(!usuario)return;
+  let hoje=new Date().toDateString();
   if(usuario.tipo==='sindico'){
-    $('statusPonto').innerHTML='<p>Você está como síndico. A folha de ponto fica no <b>☰ Menu</b>.</p>';
-    $('botoesPonto').innerHTML='';$('resumoPonto').innerHTML='';$('listaJornadas').innerHTML='';
-    $('qtdJornadas').textContent='Jornadas registradas ('+dados.jornadas.length+')';
+    $('statusPonto').innerHTML='<p>Você está como síndico. A folha de ponto do mês fica no <b>☰ Menu</b>.</p>';
+    $('botoesPonto').innerHTML='';
+    $('resumoPonto').innerHTML=dados.funcionarios.map(f=>{
+      let doDia=dados.jornadas.filter(x=>x.funcionarioId===f.id&&new Date(x.inicio).toDateString()===hoje);
+      let soma={total:0,almoco:0,trabalhadas:0};
+      doDia.forEach(x=>{let h=horasJornada(x);Object.keys(soma).forEach(k=>soma[k]+=h[k])});
+      let aberta=doDia.find(x=>!x.fim);
+      return '<div><small>'+esc(f.nome)+(aberta?' (em jornada)':'')+'</small><b>'+fmtMin(soma.trabalhadas)+'</b></div>';
+    }).join('')||'<div><small>Nenhum funcionário</small><b>-</b></div>';
+    let todas=dados.jornadas.slice().sort((a,b)=>b.inicio.localeCompare(a.inicio));
+    $('qtdJornadas').textContent='Ver registros de ponto ('+todas.length+')';
+    $('listaJornadas').innerHTML=todas.map(x=>cartaoJornada(x,true)).join('')
+      ||'<div class="cartao">Nenhum registro de ponto ainda.</div>';
     return;
   }
   let j=minhaJornada();
@@ -814,7 +842,6 @@ function mostrarPonto(){
     :emAlmoco?'<button onclick="baterPonto(\'voltar\')">Voltar do almoço</button>'
     :(j.almocoFim?'':'<button class="amarelo" onclick="baterPonto(\'almoco\')">Sair para o almoço</button>')
      +'<button class="sec" onclick="baterPonto(\'encerrar\')">Encerrar jornada</button>';
-  let hoje=new Date().toDateString();
   let doDia=dados.jornadas.filter(x=>x.funcionarioId===usuario.id&&new Date(x.inicio).toDateString()===hoje);
   let soma={total:0,almoco:0,trabalhadas:0};
   doDia.forEach(x=>{let h=horasJornada(x);Object.keys(soma).forEach(k=>soma[k]+=h[k])});
@@ -823,12 +850,8 @@ function mostrarPonto(){
     +'<div><small>Horas trabalhadas</small><b>'+fmtMin(soma.trabalhadas)+'</b></div>';
   let minhas=dados.jornadas.filter(x=>x.funcionarioId===usuario.id);
   $('qtdJornadas').textContent='Ver minhas jornadas ('+minhas.length+')';
-  $('listaJornadas').innerHTML=minhas.slice().reverse().map(x=>{
-    let h=horasJornada(x);
-    return '<div class="cartao"><b>'+new Date(x.inicio).toLocaleString('pt-BR')+'</b><br>'
-      +(x.fim?'Fim '+new Date(x.fim).toLocaleString('pt-BR'):'Em andamento')
-      +'<br>Trabalhadas '+fmtMin(h.trabalhadas)+' | Almoço '+fmtMin(h.almoco)+'</div>';
-  }).join('')||'<div class="cartao">Nenhuma ainda</div>';
+  $('listaJornadas').innerHTML=minhas.slice().reverse().map(x=>cartaoJornada(x,false)).join('')
+    ||'<div class="cartao">Nenhuma ainda</div>';
 }
 
 /* ENCOMENDAS */
@@ -951,7 +974,7 @@ function pdfMulta(id){
     +'<div class="linha"><b>Motivo:</b> '+esc(m.motivo)+'</div>'
     +'<div class="linha"><b>Valor da multa:</b> '+moeda(m.valor)+'</div>'
     +'<div class="linha">O morador poderá apresentar defesa à administração no prazo previsto no Regimento Interno.</div>'
-    +'<div class="assinatura">___________________________<br>Síndico - Condomínio Portal dos Ventos</div>';
+    +'<div class="assinatura">___________________________<br>'+(dados.nomeSindico?esc(dados.nomeSindico)+' - ':'')+'Síndico - Condomínio Portal dos Ventos</div>';
   window.print();
 }
 
@@ -961,6 +984,7 @@ function mostrarSindico(){
   $('fFuncionario').innerHTML=dados.funcionarios.map(f=>'<option value="'+f.id+'">'+esc(f.nome)+'</option>').join('');
   if(atual)$('fFuncionario').value=atual;
   if(!$('fMes').value)$('fMes').value=mesLocal();
+  if(document.activeElement.id!=='nomeSindico')$('nomeSindico').value=dados.nomeSindico||'';
   $('listaFuncionarios').innerHTML=dados.funcionarios.map(f=>
     '<div class="cartao">'
     +'<label>Nome</label><input value="'+esc(f.nome)+'" onchange="editarFuncionario(\''+f.id+'\',\'nome\',this.value)">'
@@ -1013,6 +1037,14 @@ function addFuncionario(){
   $('novoNome').value='';$('novoPin').value='';$('novoTelefone').value='';
   salvar();montarLogin();
 }
+function salvarNomeSindico(){
+  if(!ehSindico())return;
+  dados.nomeSindico=$('nomeSindico').value.trim();
+  usuario.nome=dados.nomeSindico||'Síndico';
+  $('quemLogado').textContent='Olá, '+usuario.nome;
+  salvar();montarLogin();
+  alert('Nome do síndico salvo!');
+}
 function trocarSenhaSindico(){
   if(!ehSindico())return;
   let s=$('novaSenhaSindico').value.trim();
@@ -1029,6 +1061,7 @@ window.avisarWhats=avisarWhats;window.entregar=entregar;window.mostrarCasas=most
 window.salvarMorador=salvarMorador;window.addMulta=addMulta;window.situacaoMulta=situacaoMulta;
 window.pdfMulta=pdfMulta;window.folhaPonto=folhaPonto;window.pdfFolha=pdfFolha;
 window.addFuncionario=addFuncionario;window.editarFuncionario=editarFuncionario;window.trocarSenhaSindico=trocarSenhaSindico;
+window.salvarNomeSindico=salvarNomeSindico;
 window.addMudanca=addMudanca;window.confirmarMudanca=confirmarMudanca;window.mostrarMudancas=mostrarMudancas;
 window.mostrarMoradorAtual=mostrarMoradorAtual;
 window.lerFoto=lerFoto;window.addPrestador=addPrestador;window.registrarSaida=registrarSaida;
