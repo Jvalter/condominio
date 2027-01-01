@@ -37,11 +37,14 @@ button{width:100%;padding:15px;margin-top:14px;border:0;border-radius:10px;backg
 button.sec{background:#555}
 button.amarelo{background:#f5b700;color:#333}
 button.verde{background:#1e9e4a}
+button.vermelho{background:#c0392b}
+button.laranja{background:#e67e22}
 .aba{display:none}.aba.ativa{display:block}
 .cartao{position:relative;background:#f7fafc;border:1px solid #dde8ef;border-left:6px solid #f5b700;border-radius:10px;padding:10px;margin:8px 0;font-size:14px;line-height:1.5}
 .cartao button{width:auto;padding:8px 14px;margin:6px 6px 0 0;font-size:13px}
 .cartao input{margin-top:6px}
 .cartao img.fotoDoc{width:110px;border-radius:8px;display:block;margin-top:6px}
+.cartao img.fotoDoc.grande{width:100%}
 .avisoMudanca{background:#fff6d6;border:2px solid #f5b700;border-radius:12px;padding:14px;margin:10px 0;font-size:16px;line-height:1.5}
 .avisoMudanca b{font-size:18px}
 #fotoPreview{width:100%;max-width:320px;border-radius:10px;margin-top:8px;display:none}
@@ -82,7 +85,7 @@ details.menu>summary::-webkit-details-marker{display:none}
   <input id="pin" type="password" inputmode="numeric" maxlength="8">
   <button onclick="entrar()">Entrar</button>
   <div id="erroLogin"></div>
-  <small style="color:#999">Versão 7</small>
+  <small style="color:#999">Versão 9</small>
  </div>
 </div>
 
@@ -260,7 +263,7 @@ details.menu>summary::-webkit-details-marker{display:none}
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
 import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
-import { getFirestore, doc, getDoc, setDoc, onSnapshot, collection }
+import { getFirestore, doc, getDoc, setDoc, deleteDoc, onSnapshot, collection }
   from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -281,14 +284,18 @@ let prestadores = [];
 let fotoAtual = '';
 
 const $=id=>document.getElementById(id);
-const esc=t=>String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const esc=t=>String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 const moeda=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const dataBR=d=>d?d.split('-').reverse().join('/'):'';
+function mesLocal(d){
+  d=d||new Date();
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
+}
 function padrao(){
   let casas={}; for(let i=1;i<=168;i++) casas[i]={nome:'',telefone:''};
   return {senhaSindico:'1234',
     funcionarios:[{id:'f1',nome:'Zelador',pin:'1111',telefone:''},{id:'f2',nome:'Auxiliar de Serviços Gerais',pin:'2222',telefone:''}],
-    casas:casas,jornadas:[],encomendas:[],multas:[],mudancas:[],atualizadoEm:0};
+    casas:casas,jornadas:[],encomendas:[],multas:[],mudancas:[],excluidos:[],atualizadoEm:0};
 }
 function arrumar(d){
   d=d||padrao();
@@ -299,6 +306,7 @@ function arrumar(d){
   if(!Array.isArray(d.encomendas))d.encomendas=[];
   if(!Array.isArray(d.multas))d.multas=[];
   if(!Array.isArray(d.mudancas))d.mudancas=[];
+  if(!Array.isArray(d.excluidos))d.excluidos=[];
   if(!d.atualizadoEm)d.atualizadoEm=0;
   d.funcionarios.forEach(f=>{
     if(f.nome==='Faxineira')f.nome='Auxiliar de Serviços Gerais';
@@ -316,16 +324,18 @@ localStorage.setItem('portalVentos',JSON.stringify(dados));
 let usuario=null;
 
 /* SINCRONIZACAO */
-function juntarListas(a,b){
+function juntarListas(a,b,excluidos){
   let mapa={};
   a.concat(b).forEach(item=>{
-    if(!item.id)return;
+    if(!item.id||excluidos[item.id])return;
     if(!mapa[item.id]||(item.atualizadoEm||0)>=(mapa[item.id].atualizadoEm||0))mapa[item.id]=item;
   });
   return Object.values(mapa);
 }
 function juntar(local,nuvem){
   local=arrumar(local);nuvem=arrumar(nuvem);
+  let excluidos={};
+  local.excluidos.concat(nuvem.excluidos).forEach(id=>excluidos[id]=true);
   let maisNovo=local.atualizadoEm>=nuvem.atualizadoEm?local:nuvem;
   let casas={};
   for(let i=1;i<=168;i++){
@@ -336,12 +346,13 @@ function juntar(local,nuvem){
   }
   return arrumar({
     senhaSindico:maisNovo.senhaSindico,
-    funcionarios:maisNovo.funcionarios,
+    funcionarios:maisNovo.funcionarios.filter(f=>!excluidos[f.id]),
     casas:casas,
-    jornadas:juntarListas(local.jornadas,nuvem.jornadas),
-    encomendas:juntarListas(local.encomendas,nuvem.encomendas),
-    multas:juntarListas(local.multas,nuvem.multas),
-    mudancas:juntarListas(local.mudancas,nuvem.mudancas),
+    jornadas:juntarListas(local.jornadas,nuvem.jornadas,excluidos),
+    encomendas:juntarListas(local.encomendas,nuvem.encomendas,excluidos),
+    multas:juntarListas(local.multas,nuvem.multas,excluidos),
+    mudancas:juntarListas(local.mudancas,nuvem.mudancas,excluidos),
+    excluidos:Object.keys(excluidos),
     atualizadoEm:Math.max(local.atualizadoEm,nuvem.atualizadoEm)
   });
 }
@@ -401,6 +412,98 @@ function novoId(){return Date.now()+'-'+Math.random().toString(36).slice(2)}
 function nomeMorador(casa){return (dados.casas[casa]&&dados.casas[casa].nome)||''}
 function telMorador(casa){return (dados.casas[casa]&&dados.casas[casa].telefone)||''}
 function ehSindico(){return usuario&&usuario.tipo==='sindico'}
+
+/* EDITAR E EXCLUIR - só síndico */
+function botoesAdmin(tipo,id){
+  if(!ehSindico())return '';
+  return '<br><button class="laranja" onclick="editarItem(\''+tipo+'\',\''+id+'\')">✎ Editar</button>'
+    +'<button class="vermelho" onclick="excluirItem(\''+tipo+'\',\''+id+'\')">🗑 Excluir</button>';
+}
+function perguntar(rotulo,atual){
+  let v=prompt(rotulo,atual==null?'':atual);
+  return v===null?null:v.trim();
+}
+function perguntarCasa(atual){
+  let v=perguntar('Casa (1 a 168):',atual);
+  if(v===null)return null;
+  let casa=Number(v);
+  if(!casa||casa<1||casa>168){alert('Casa inválida, de 1 a 168.');return undefined}
+  return casa;
+}
+function editarItem(tipo,id){
+  if(!ehSindico())return;
+  let item=dados[tipo].find(x=>x.id===id);if(!item)return;
+  if(tipo==='encomendas'){
+    let casa=perguntarCasa(item.casa);if(casa==null)return;
+    let origem=perguntar('De onde veio:',item.origem);if(origem===null)return;
+    let qtd=perguntar('Quantidade:',item.qtd);if(qtd===null)return;
+    let obs=perguntar('Observação:',item.obs);if(obs===null)return;
+    item.casa=casa;item.origem=origem||item.origem;
+    item.qtd=Number(qtd)||1;item.obs=obs;
+  }else if(tipo==='multas'){
+    let casa=perguntarCasa(item.casa);if(casa==null)return;
+    let valor=perguntar('Valor (R$):',String(item.valor).replace('.',','));if(valor===null)return;
+    let data=perguntar('Data da ocorrência (ano-mês-dia):',item.data);if(data===null)return;
+    let artigo=perguntar('Artigo do regimento:',item.artigo);if(artigo===null)return;
+    let motivo=perguntar('Motivo:',item.motivo);if(motivo===null)return;
+    if(!motivo){alert('O motivo não pode ficar vazio.');return}
+    item.casa=casa;
+    item.valor=Number(valor.replace(/\./g,'').replace(',','.'))||0;
+    if(/^\d{4}-\d{2}-\d{2}$/.test(data))item.data=data;
+    item.artigo=artigo;item.motivo=motivo;
+  }else if(tipo==='mudancas'){
+    let casa=perguntarCasa(item.casa);if(casa==null)return;
+    let tipoM=perguntar('Tipo (Entrada de morador ou Saída de morador):',item.tipo);if(tipoM===null)return;
+    let data=perguntar('Dia (ano-mês-dia):',item.data);if(data===null)return;
+    let hora=perguntar('Horário (hora:minuto):',item.hora);if(hora===null)return;
+    let obs=perguntar('Observação:',item.obs);if(obs===null)return;
+    item.casa=casa;
+    if(tipoM)item.tipo=tipoM;
+    if(/^\d{4}-\d{2}-\d{2}$/.test(data))item.data=data;
+    if(/^\d{2}:\d{2}$/.test(hora))item.hora=hora;
+    item.obs=obs;
+  }
+  item.atualizadoEm=Date.now();
+  salvar();
+  alert('Alteração salva!');
+}
+function excluirItem(tipo,id){
+  if(!ehSindico())return;
+  let nomes={encomendas:'esta encomenda',multas:'esta multa',mudancas:'esta mudança',jornadas:'esta jornada'};
+  if(!confirm('Excluir '+(nomes[tipo]||'este registro')+'? Não tem como desfazer.'))return;
+  dados.excluidos.push(id);
+  dados[tipo]=dados[tipo].filter(x=>x.id!==id);
+  salvar();
+}
+async function editarPrestador(id){
+  if(!ehSindico())return;
+  let p=prestadores.find(x=>x.id===id);if(!p)return;
+  let nome=perguntar('Nome do prestador:',p.nome);if(nome===null)return;
+  let empresa=perguntar('Empresa:',p.empresa);if(empresa===null)return;
+  let casa=perguntarCasa(p.casa);if(casa==null)return;
+  let obs=perguntar('Serviço / observação:',p.obs);if(obs===null)return;
+  if(!nome||!empresa){alert('Nome e empresa não podem ficar vazios.');return}
+  p.nome=nome;p.empresa=empresa;p.casa=casa;p.obs=obs;
+  p.atualizadoEm=Date.now();
+  try{await setDoc(doc(db,'prestadores',p.id),p);alert('Alteração salva!')}
+  catch(e){alert('Não consegui salvar na nuvem. Confira a internet.')}
+}
+async function excluirPrestador(id){
+  if(!ehSindico())return;
+  let p=prestadores.find(x=>x.id===id);if(!p)return;
+  if(!confirm('Excluir o registro de '+p.nome+'? Não tem como desfazer.'))return;
+  try{await deleteDoc(doc(db,'prestadores',id))}
+  catch(e){alert('Não consegui excluir na nuvem. Confira a internet.')}
+}
+function excluirFuncionario(id){
+  if(!ehSindico())return;
+  if(dados.funcionarios.length<=1){alert('Precisa ficar pelo menos um funcionário cadastrado.');return}
+  let f=dados.funcionarios.find(x=>x.id===id);if(!f)return;
+  if(!confirm('Excluir o funcionário '+f.nome+'? O ponto já registrado dele continua guardado.'))return;
+  dados.excluidos.push(id);
+  dados.funcionarios=dados.funcionarios.filter(x=>x.id!==id);
+  salvar();montarLogin();
+}
 
 /* LOGIN E MENU */
 function montarLogin(){
@@ -477,9 +580,17 @@ function addMudanca(){
   if(!casa||casa<1||casa>168){alert('Informe a casa, de 1 a 168.');return}
   if(!$('muData').value){alert('Informe o dia da mudança.');return}
   if(!$('muHora').value){alert('Informe o horário da mudança.');return}
-  dados.mudancas.push({id:novoId(),casa:casa,tipo:$('muTipo').value,
-    data:$('muData').value,[STRIPPED]
-    confirmadaEm:'',confirmadaPor:'',atualizadoEm:Date.now()});
+  let m={};
+  m.id=novoId();
+  m.casa=casa;
+  m.tipo=$('muTipo').value;
+  m.data=$('muData').value;
+  m.hora=$('muHora').value;
+  m.obs=$('muObs').value.trim();
+  m.confirmadaEm='';
+  m.confirmadaPor='';
+  m.atualizadoEm=Date.now();
+  dados.mudancas.push(m);
   $('muCasa').value='';$('muData').value='';$('muHora').value='';$('muObs').value='';
   salvar();
   alert('Mudança cadastrada! O aviso já aparece pro zelador e pra auxiliar.');
@@ -494,23 +605,24 @@ function confirmarMudanca(id){
 }
 function mostrarMudancas(){
   let pendentes=dados.mudancas.filter(m=>!m.confirmadaEm)
-    .sort((a,b)=>(a.data+a.hora).localeCompare(b.data+b.hora));
+    .sort((a,b)=>(a.data+(a.hora||'')).localeCompare(b.data+(b.hora||'')));
   $('avisosMudanca').innerHTML=pendentes.map(m=>
     '<div class="avisoMudanca">🚚 <b>Mudança - Casa '+m.casa+'</b>'
     +(nomeMorador(m.casa)?' - '+esc(nomeMorador(m.casa)):'')
-    +'<br>'+esc(m.tipo)+' - '+dataBR(m.data)+' às '+esc(m.hora)
+    +'<br>'+esc(m.tipo)+' - '+dataBR(m.data)+' às '+esc(m.hora||'')
     +(m.obs?'<br>'+esc(m.obs):'')
     +(usuario&&usuario.tipo==='funcionario'
       ?'<button class="verde" onclick="confirmarMudanca(\''+m.id+'\')">Confirmar mudança</button>'
       :'<br><small>Aguardando confirmação do funcionário</small>')
     +'</div>').join('');
   $('listaMudancas').innerHTML=dados.mudancas.slice()
-    .sort((a,b)=>(b.data+b.hora).localeCompare(a.data+a.hora)).map(m=>
+    .sort((a,b)=>(b.data+(b.hora||'')).localeCompare(a.data+(a.hora||''))).map(m=>
     '<div class="cartao"><b>Casa '+m.casa+'</b> - '+esc(m.tipo)
-    +'<br>'+dataBR(m.data)+' às '+esc(m.hora)+(m.obs?' - '+esc(m.obs):'')
+    +'<br>'+dataBR(m.data)+' às '+esc(m.hora||'')+(m.obs?' - '+esc(m.obs):'')
     +'<br>'+(m.confirmadaEm
       ?'✅ Confirmada por '+esc(m.confirmadaPor)+' em '+new Date(m.confirmadaEm).toLocaleString('pt-BR')
       :'⏳ Aguardando confirmação')
+    +botoesAdmin('mudancas',m.id)
     +'</div>').join('')||'<div class="cartao">Nenhuma mudança cadastrada.</div>';
 }
 
@@ -572,7 +684,11 @@ function cartaoPrestador(p){
     +'<br>Entrada '+new Date(p.entrada).toLocaleString('pt-BR')
     +(p.saida?'<br>Saída '+new Date(p.saida).toLocaleString('pt-BR')
       :'<br><button class="verde" onclick="registrarSaida(\''+p.id+'\')">Registrar saída</button>')
-    +(p.foto?'<img class="fotoDoc" src="'+p.foto+'" onclick="window.open(this.src)">':'')
+    +(ehSindico()
+      ?'<br><button class="laranja" onclick="editarPrestador(\''+p.id+'\')">✎ Editar</button>'
+       +'<button class="vermelho" onclick="excluirPrestador(\''+p.id+'\')">🗑 Excluir</button>'
+      :'')
+    +(p.foto?'<img class="fotoDoc" src="'+p.foto+'" onclick="this.classList.toggle(\'grande\')">':'')
     +'</div>';
 }
 function mostrarPrestadores(){
@@ -592,9 +708,10 @@ function minhaJornada(){
   let j=lista[lista.length-1];return (j&&!j.fim)?j:null;
 }
 function baterPonto(acao){
-  if(usuario.tipo!=='funcionario'){alert('O ponto é só dos funcionários. Entre com o PIN do zelador ou da auxiliar de serviços gerais.');return}
+  if(!usuario||usuario.tipo!=='funcionario'){alert('O ponto é só dos funcionários. Entre com o PIN do zelador ou da auxiliar de serviços gerais.');return}
   let agora=new Date().toISOString(),j=minhaJornada();
   if(acao==='iniciar'){
+    if(j){alert('Você já tem uma jornada em andamento.');return}
     dados.jornadas.push({id:novoId(),funcionarioId:usuario.id,nome:usuario.nome,inicio:agora,fim:'',almocoInicio:'',almocoFim:'',atualizadoEm:Date.now()});
   }else if(!j){return}
   else if(acao==='almoco'){j.almocoInicio=agora;j.atualizadoEm=Date.now()}
@@ -687,12 +804,16 @@ function mostrarEncomendas(){
     +'<br>Chegou '+new Date(e.chegada).toLocaleString('pt-BR')+' - recebido por '+esc(e.recebidoPor)
     +(e.avisado?'<br>✅ Morador avisado no WhatsApp':'')
     +'<br><button class="verde" onclick="avisarWhats(\''+e.id+'\')">Avisar no WhatsApp</button>'
-    +'<button onclick="entregar(\''+e.id+'\')">Morador retirou</button></div>'
+    +'<button onclick="entregar(\''+e.id+'\')">Morador retirou</button>'
+    +botoesAdmin('encomendas',e.id)
+    +'</div>'
   ).join('')||'<div class="cartao">Nenhuma encomenda esperando.</div>';
   $('listaEntregues').innerHTML=dados.encomendas.filter(e=>e.entrega).slice().reverse().map(e=>
     '<div class="cartao"><b>Casa '+e.casa+'</b> - '+e.qtd+'x '+esc(e.origem)
     +'<br>Entregue '+new Date(e.entrega).toLocaleString('pt-BR')+' para '+esc(e.retiradoPor||'-')
-    +' por '+esc(e.entreguePor)+'</div>').join('')||'<div class="cartao">Nenhuma ainda</div>';
+    +' por '+esc(e.entreguePor)
+    +botoesAdmin('encomendas',e.id)
+    +'</div>').join('')||'<div class="cartao">Nenhuma ainda</div>';
 }
 
 /* CASAS - funcionário só consulta, síndico edita */
@@ -742,16 +863,18 @@ function mostrarMultas(){
   $('listaMultas').innerHTML=dados.multas.slice().reverse().map(m=>
     '<div class="cartao"><b>Casa '+m.casa+'</b>'+(nomeMorador(m.casa)?' - '+esc(nomeMorador(m.casa)):'')
     +' - '+moeda(m.valor)+' - <b>'+m.situacao+'</b><br>'
-    +m.data.split('-').reverse().join('/')+' - '+esc(m.motivo)
+    +dataBR(m.data)+' - '+esc(m.motivo)
     +'<br><button onclick="pdfMulta(\''+m.id+'\')">Gerar PDF</button>'
-    +'<button class="sec" onclick="situacaoMulta(\''+m.id+'\')">Marcar '+(m.situacao==='Pendente'?'paga':'pendente')+'</button></div>'
+    +'<button class="sec" onclick="situacaoMulta(\''+m.id+'\')">Marcar '+(m.situacao==='Pendente'?'paga':'pendente')+'</button>'
+    +botoesAdmin('multas',m.id)
+    +'</div>'
   ).join('')||'<div class="cartao">Nenhuma multa registrada.</div>';
 }
 function pdfMulta(id){
   let m=dados.multas.find(x=>x.id===id);if(!m)return;
   $('impressao').innerHTML='<h1>Condomínio Portal dos Ventos</h1><h2>Notificação de Multa</h2>'
     +'<div class="linha"><b>Casa:</b> '+m.casa+(nomeMorador(m.casa)?' - '+esc(nomeMorador(m.casa)):'')+'</div>'
-    +'<div class="linha"><b>Data da ocorrência:</b> '+m.data.split('-').reverse().join('/')+'</div>'
+    +'<div class="linha"><b>Data da ocorrência:</b> '+dataBR(m.data)+'</div>'
     +(m.artigo?'<div class="linha"><b>Fundamento:</b> '+esc(m.artigo)+' do Regimento Interno</div>':'')
     +'<div class="linha"><b>Motivo:</b> '+esc(m.motivo)+'</div>'
     +'<div class="linha"><b>Valor da multa:</b> '+moeda(m.valor)+'</div>'
@@ -762,13 +885,16 @@ function pdfMulta(id){
 
 /* SÍNDICO */
 function mostrarSindico(){
+  let atual=$('fFuncionario').value;
   $('fFuncionario').innerHTML=dados.funcionarios.map(f=>'<option value="'+f.id+'">'+esc(f.nome)+'</option>').join('');
-  if(!$('fMes').value)$('fMes').value=new Date().toISOString().slice(0,7);
+  if(atual)$('fFuncionario').value=atual;
+  if(!$('fMes').value)$('fMes').value=mesLocal();
   $('listaFuncionarios').innerHTML=dados.funcionarios.map(f=>
     '<div class="cartao">'
     +'<label>Nome</label><input value="'+esc(f.nome)+'" onchange="editarFuncionario(\''+f.id+'\',\'nome\',this.value)">'
     +'<label>Telefone de contato</label><input type="tel" value="'+esc(f.telefone||'')+'" placeholder="Ex.: 44 99999-9999" onchange="editarFuncionario(\''+f.id+'\',\'telefone\',this.value)">'
     +'<label>PIN (4 dígitos)</label><input inputmode="numeric" maxlength="4" value="'+esc(f.pin)+'" onchange="editarFuncionario(\''+f.id+'\',\'pin\',this.value)">'
+    +'<br><button class="vermelho" onclick="excluirFuncionario(\''+f.id+'\')">🗑 Excluir funcionário</button>'
     +'</div>').join('');
 }
 function editarFuncionario(id,campo,valor){
@@ -782,7 +908,9 @@ function editarFuncionario(id,campo,valor){
 }
 function folhaPonto(){
   let id=$('fFuncionario').value,mes=$('fMes').value;
-  let lista=dados.jornadas.filter(j=>j.funcionarioId===id&&j.inicio.slice(0,7)===mes);
+  let lista=dados.jornadas
+    .filter(j=>j.funcionarioId===id&&mesLocal(new Date(j.inicio))===mes)
+    .sort((a,b)=>a.inicio.localeCompare(b.inicio));
   let total=0;
   let linhas=lista.map(j=>{
     let h=horasJornada(j);total+=h.trabalhadas;
@@ -800,8 +928,9 @@ function folhaPonto(){
   window._folhaHTML=$('resultadoFolha').innerHTML;
 }
 function pdfFolha(){
-  let nome=dados.funcionarios.find(f=>f.id===$('fFuncionario').value).nome;
-  $('impressao').innerHTML='<h1>Condomínio Portal dos Ventos</h1><h2>Folha de Ponto - '+esc(nome)+' - '+$('fMes').value.split('-').reverse().join('/')+'</h2>'+window._folhaHTML;
+  let f=dados.funcionarios.find(x=>x.id===$('fFuncionario').value);
+  if(!f||!window._folhaHTML){alert('Gere a folha primeiro.');return}
+  $('impressao').innerHTML='<h1>Condomínio Portal dos Ventos</h1><h2>Folha de Ponto - '+esc(f.nome)+' - '+$('fMes').value.split('-').reverse().join('/')+'</h2>'+window._folhaHTML;
   window.print();
 }
 function addFuncionario(){
@@ -830,9 +959,12 @@ window.pdfMulta=pdfMulta;window.folhaPonto=folhaPonto;window.pdfFolha=pdfFolha;
 window.addFuncionario=addFuncionario;window.editarFuncionario=editarFuncionario;window.trocarSenhaSindico=trocarSenhaSindico;
 window.addMudanca=addMudanca;window.confirmarMudanca=confirmarMudanca;
 window.lerFoto=lerFoto;window.addPrestador=addPrestador;window.registrarSaida=registrarSaida;
+window.editarItem=editarItem;window.excluirItem=excluirItem;
+window.editarPrestador=editarPrestador;window.excluirPrestador=excluirPrestador;
+window.excluirFuncionario=excluirFuncionario;
 
 montarLogin();mostrar();conectar();
 </script>
 </body>
 </html>
-<!-- Portal dos Ventos - Versao 7 -->
+<!-- Portal dos Ventos - Versao 9 -->
