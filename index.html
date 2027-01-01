@@ -69,7 +69,7 @@ summary{font-weight:bold;color:#0a5480;padding:8px 0}
   <input id="pin" type="password" inputmode="numeric" maxlength="8">
   <button onclick="entrar()">Entrar</button>
   <div id="erroLogin"></div>
-  <small style="color:#999">Versão 2</small>
+  <small style="color:#999">Versão 3</small>
  </div>
 </div>
 
@@ -187,7 +187,6 @@ function padrao(){
 }
 let dados;
 try{dados=JSON.parse(localStorage.getItem('portalVentos'))||padrao()}catch(e){dados=padrao()}
-/* Migração da Versão 1 */
 dados.funcionarios.forEach(f=>{if(f.nome==='Faxineira')f.nome='Auxiliar de Serviços Gerais'});
 for(let i=1;i<=168;i++){
   if(typeof dados.casas[i]==='string') dados.casas[i]={nome:dados.casas[i],telefone:''};
@@ -199,6 +198,7 @@ function salvar(){localStorage.setItem('portalVentos',JSON.stringify(dados));mos
 function novoId(){return Date.now()+'-'+Math.random().toString(36).slice(2)}
 function nomeMorador(casa){return (dados.casas[casa]&&dados.casas[casa].nome)||''}
 function telMorador(casa){return (dados.casas[casa]&&dados.casas[casa].telefone)||''}
+function ehSindico(){return usuario&&usuario.tipo==='sindico'}
 
 /* LOGIN */
 function montarLogin(){
@@ -230,6 +230,7 @@ document.addEventListener('visibilitychange',()=>{
   else clearTimeout(timerTrava);
 });
 function aba(nome){
+  if((nome==='multas'||nome==='sindico')&&!ehSindico()){alert('Essa área é só do síndico.');return}
   document.querySelectorAll('.aba').forEach(e=>e.classList.remove('ativa'));
   $(nome).classList.add('ativa');
   document.querySelectorAll('nav button').forEach(e=>e.classList.remove('ativo'));
@@ -309,13 +310,13 @@ function addEncomenda(){
   if(telMorador(casa)){
     if(confirm('Encomenda da casa '+casa+' registrada!\n\nAvisar o morador no WhatsApp agora?')) avisarWhats(e.id);
   }else{
-    alert('Encomenda da casa '+casa+' registrada!\n\nEssa casa ainda não tem WhatsApp cadastrado. Cadastre na aba Casas para poder avisar.');
+    alert('Encomenda da casa '+casa+' registrada!\n\nEssa casa ainda não tem WhatsApp cadastrado. Peça para o síndico cadastrar na aba Casas.');
   }
 }
 function avisarWhats(id){
   let e=dados.encomendas.find(x=>x.id===id);if(!e)return;
   let tel=telMorador(e.casa).replace(/\D/g,'');
-  if(!tel){alert('A casa '+e.casa+' não tem WhatsApp cadastrado. Cadastre na aba Casas.');return}
+  if(!tel){alert('A casa '+e.casa+' não tem WhatsApp cadastrado. Peça para o síndico cadastrar na aba Casas.');return}
   if(!tel.startsWith('55'))tel='55'+tel;
   let nome=nomeMorador(e.casa);
   let texto='Olá'+(nome?', '+nome:'')+'! 📦 Chegou uma encomenda pra você aqui na portaria do Portal dos Ventos: '
@@ -347,23 +348,35 @@ function mostrarEncomendas(){
     +' por '+esc(e.entreguePor)+'</div>').join('')||'<div class="cartao">Nenhuma ainda</div>';
 }
 
-/* CASAS */
+/* CASAS - funcionário só consulta, síndico edita */
 function mostrarCasas(){
   let busca=$('buscaCasa').value;
+  let podeEditar=ehSindico();
   let html='';
   for(let i=1;i<=168;i++){
     if(busca&&String(i)!==busca)continue;
-    html+='<div class="cartao"><b>Casa '+i+'</b>'
-      +'<input value="'+esc(nomeMorador(i))+'" placeholder="Nome do morador" onchange="salvarMorador('+i+',\'nome\',this.value)">'
-      +'<input value="'+esc(telMorador(i))+'" placeholder="WhatsApp com DDD. Ex.: 44 99999-9999" inputmode="tel" onchange="salvarMorador('+i+',\'telefone\',this.value)"></div>';
+    if(podeEditar){
+      html+='<div class="cartao"><b>Casa '+i+'</b>'
+        +'<input value="'+esc(nomeMorador(i))+'" placeholder="Nome do morador" onchange="salvarMorador('+i+',\'nome\',this.value)">'
+        +'<input value="'+esc(telMorador(i))+'" placeholder="WhatsApp com DDD. Ex.: 44 99999-9999" inputmode="tel" onchange="salvarMorador('+i+',\'telefone\',this.value)"></div>';
+    }else{
+      html+='<div class="cartao"><b>Casa '+i+'</b>'
+        +'<br>'+(nomeMorador(i)?esc(nomeMorador(i)):'<span style="color:#999">Sem morador cadastrado</span>')
+        +'<br>'+(telMorador(i)?'📱 '+esc(telMorador(i)):'<span style="color:#999">Sem WhatsApp cadastrado</span>')
+        +'</div>';
+    }
     if(!busca&&i>=20){html+='<p style="color:#666">Mostrando as 20 primeiras. Use a busca para achar a casa.</p>';break}
   }
   $('listaCasas').innerHTML=html||'<div class="cartao">Casa não encontrada.</div>';
 }
-function salvarMorador(casa,campo,valor){dados.casas[casa][campo]=valor.trim();salvar()}
+function salvarMorador(casa,campo,valor){
+  if(!ehSindico()){alert('Só o síndico pode editar o cadastro das casas.');mostrarCasas();return}
+  dados.casas[casa][campo]=valor.trim();salvar();
+}
 
-/* MULTAS */
+/* MULTAS - só síndico */
 function addMulta(){
+  if(!ehSindico()){alert('Só o síndico pode registrar multa.');return}
   let casa=Number($('mCasa').value);
   if(!casa||casa<1||casa>168){alert('Informe a casa, de 1 a 168.');return}
   if(!$('mMotivo').value.trim()){alert('Descreva o motivo.');return}
@@ -374,6 +387,7 @@ function addMulta(){
   salvar();alert('Multa registrada!');
 }
 function situacaoMulta(id){
+  if(!ehSindico())return;
   let m=dados.multas.find(x=>x.id===id);if(!m)return;
   m.situacao=m.situacao==='Pendente'?'Paga':'Pendente';salvar();
 }
@@ -432,12 +446,14 @@ function pdfFolha(){
   window.print();
 }
 function addFuncionario(){
+  if(!ehSindico())return;
   let nome=$('novoNome').value.trim(),pin=$('novoPin').value.trim();
   if(!nome||pin.length!==4){alert('Informe o nome e um PIN de 4 dígitos.');return}
   dados.funcionarios.push({id:novoId(),nome:nome,pin:pin});
   $('novoNome').value='';$('novoPin').value='';salvar();montarLogin();
 }
 function trocarPin(id){
+  if(!ehSindico())return;
   let f=dados.funcionarios.find(x=>x.id===id);
   let pin=prompt('Novo PIN de '+f.nome+' (4 dígitos):',f.pin);
   if(pin===null)return;
@@ -445,6 +461,7 @@ function trocarPin(id){
   f.pin=pin.trim();salvar();
 }
 function trocarSenhaSindico(){
+  if(!ehSindico())return;
   let s=$('novaSenhaSindico').value.trim();
   if(s.length<4){alert('Use pelo menos 4 caracteres.');return}
   dados.senhaSindico=s;$('novaSenhaSindico').value='';salvar();alert('Senha do síndico trocada!');
@@ -455,4 +472,4 @@ montarLogin();mostrar();
 </script>
 </body>
 </html>
-<!-- Portal dos Ventos - Versao 2 -->
+<!-- Portal dos Ventos - Versao 3 -->
