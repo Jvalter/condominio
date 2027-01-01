@@ -19,15 +19,20 @@ header img{width:200px;max-width:70%;display:block;margin:0 auto 4px}
 header small{color:#555}
 #statusNuvem{font-size:12px;color:#127aaf}
 #btnSair{width:auto;padding:6px 14px;margin:6px 0 0;font-size:13px;background:#0a5480}
-nav{position:sticky;top:0;z-index:10;display:grid;grid-template-columns:repeat(6,1fr);background:#0a5480}
+nav{position:sticky;top:0;z-index:10;display:grid;grid-template-columns:repeat(4,1fr);background:#0a5480}
 nav button{margin:0;padding:13px 2px;background:none;border-radius:0;font-size:11px;color:#d3e9f5}
 nav button.ativo{background:#fff;color:#0a5480}
+#barraMenu{position:sticky;top:0;z-index:10;background:#0a5480;display:none}
+#btnMenu{margin:0;padding:14px;background:none;border-radius:0;font-size:17px;text-align:left}
+#menuCascata{display:none;background:#fff;border-bottom:3px solid #127aaf;box-shadow:0 6px 12px rgba(0,0,0,.18)}
+#menuCascata button{margin:0;padding:15px 18px;background:none;border-radius:0;border-bottom:1px solid #e3eef5;color:#0a5480;font-size:16px;text-align:left}
 main{max-width:900px;margin:auto;padding:10px}
 section{background:#fff;border-radius:12px;padding:14px;margin:10px 0}
 h2{margin:4px 0 10px;color:#0a5480;font-size:19px}
 label{display:block;font-size:13px;margin-top:8px;color:#444}
-input,select,textarea{width:100%;padding:12px;border:1px solid #bbb;border-radius:8px;font-size:16px;background:#fff}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+input,select,textarea{min-width:0;width:100%;padding:12px;border:1px solid #bbb;border-radius:8px;font-size:16px;background:#fff}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.grid>*{min-width:0}
 button{width:100%;padding:15px;margin-top:14px;border:0;border-radius:10px;background:#127aaf;color:#fff;font-size:16px;font-weight:bold}
 button.sec{background:#555}
 button.amarelo{background:#f5b700;color:#333}
@@ -54,6 +59,9 @@ table{width:100%;border-collapse:collapse;font-size:13px}
 th,td{border:1px solid #ccc;padding:6px;text-align:left}
 details{margin-top:14px;border-top:1px solid #ddd;padding-top:10px}
 summary{font-weight:bold;color:#0a5480;padding:8px 0}
+details.menu{border:1px solid #dde8ef;border-radius:12px;padding:6px 14px 14px;margin:10px 0;background:#fff}
+details.menu>summary{font-size:17px;padding:12px 0;list-style:none}
+details.menu>summary::-webkit-details-marker{display:none}
 @media print{body>*{display:none}#impressao{display:block!important}}
 #impressao{display:none;color:#000;padding:30px;font-family:Arial}
 #impressao h1{color:#0a5480;text-align:center;margin:0}
@@ -74,7 +82,7 @@ summary{font-weight:bold;color:#0a5480;padding:8px 0}
   <input id="pin" type="password" inputmode="numeric" maxlength="8">
   <button onclick="entrar()">Entrar</button>
   <div id="erroLogin"></div>
-  <small style="color:#999">Versão 5</small>
+  <small style="color:#999">Versão 7</small>
  </div>
 </div>
 
@@ -84,14 +92,29 @@ summary{font-weight:bold;color:#0a5480;padding:8px 0}
 <small id="statusNuvem">Conectando...</small><br>
 <button id="btnSair" onclick="sair()">Trocar usuário</button>
 </header>
-<nav>
+
+<nav id="navFuncionario">
 <button id="btnPonto" class="ativo" onclick="aba('ponto')">Ponto</button>
 <button id="btnEncomendas" onclick="aba('encomendas')">Encomendas</button>
 <button id="btnCasas" onclick="aba('casas')">Casas</button>
 <button id="btnPrestadores" onclick="aba('prestadores')">Prestadores</button>
-<button id="btnMultas" onclick="aba('multas')">Multas</button>
-<button id="btnSindico" onclick="aba('sindico')">Síndico</button>
 </nav>
+
+<div id="barraMenu">
+<button id="btnMenu" onclick="abrirMenu()">☰ Menu</button>
+<div id="menuCascata">
+<button onclick="irPara('ponto')">🕐 Ponto</button>
+<button onclick="irPara('encomendas')">📦 Encomendas</button>
+<button onclick="irPara('casas')">🏠 Casas</button>
+<button onclick="irPara('prestadores')">🔧 Prestadores</button>
+<button onclick="irPara('multas')">⚠️ Multas</button>
+<button onclick="irParaSindico('menuMudancas')">🚚 Cadastro de mudanças</button>
+<button onclick="irParaSindico('menuFolha')">📋 Folha de ponto</button>
+<button onclick="irParaSindico('menuFuncionarios')">👥 Cadastrar e editar funcionários</button>
+<button onclick="irParaSindico('menuSenha')">🔑 Senha do síndico</button>
+</div>
+</div>
+
 <main>
 
 <div id="ponto" class="aba ativa">
@@ -144,12 +167,14 @@ summary{font-weight:bold;color:#0a5480;padding:8px 0}
 <label>Foto da CNH ou identidade</label>
 <input id="pFoto" type="file" accept="image/*" capture="environment" onchange="lerFoto(this)">
 <img id="fotoPreview">
-<div class="grid">
-<div><label>Nome do prestador</label><input id="pNome"></div>
-<div><label>Empresa</label><input id="pEmpresa" placeholder="Ex.: Vivo, encanador autônomo"></div>
-<div><label>Casa do serviço</label><input id="pCasa" type="number" min="1" max="168"></div>
-<div><label>Entrada</label><input id="pEntrada" type="datetime-local"></div>
-</div>
+<label>Nome do prestador</label>
+<input id="pNome">
+<label>Empresa</label>
+<input id="pEmpresa" placeholder="Ex.: Vivo, encanador autônomo">
+<label>Casa do serviço</label>
+<input id="pCasa" type="number" min="1" max="168">
+<label>Entrada</label>
+<input id="pEntrada" type="datetime-local">
 <label>Serviço / observação</label>
 <input id="pObs" placeholder="Ex.: instalação de internet">
 <button onclick="addPrestador()">Registrar entrada</button>
@@ -181,40 +206,53 @@ summary{font-weight:bold;color:#0a5480;padding:8px 0}
 </div>
 
 <div id="sindico" class="aba">
-<section>
-<h2>Cadastrar mudança</h2>
-<div class="grid">
-<div><label>Casa</label><input id="muCasa" type="number" min="1" max="168"></div>
-<div><label>Tipo</label><select id="muTipo"><option>Entrada de morador</option><option>Saída de morador</option></select></div>
-<div><label>Dia</label><input id="muData" type="date"></div>
-<div><label>Horário</label><input id="muHora" type="time"></div>
-</div>
+
+<details class="menu" id="menuMudancas" open>
+<summary>🚚 Cadastro de mudanças</summary>
+<label>Casa</label>
+<input id="muCasa" type="number" min="1" max="168">
+<label>Tipo</label>
+<select id="muTipo"><option>Entrada de morador</option><option>Saída de morador</option></select>
+<label>Dia</label>
+<input id="muData" type="date">
+<label>Horário</label>
+<input id="muHora" type="time">
 <label>Observação (opcional)</label>
 <input id="muObs" placeholder="Ex.: caminhão de mudança, liberar portão">
 <button onclick="addMudanca()">Cadastrar e avisar funcionários</button>
 <div id="listaMudancas"></div>
-</section>
-<section>
-<h2>Folha de ponto do mês</h2>
-<div class="grid">
-<div><label>Funcionário</label><select id="fFuncionario"></select></div>
-<div><label>Mês</label><input id="fMes" type="month"></div>
-</div>
+</details>
+
+<details class="menu" id="menuFolha">
+<summary>📋 Folha de ponto</summary>
+<label>Funcionário</label>
+<select id="fFuncionario"></select>
+<label>Mês</label>
+<input id="fMes" type="month">
 <button onclick="folhaPonto()">Gerar folha de ponto</button>
 <div id="resultadoFolha" style="margin-top:12px"></div>
-</section>
-<section>
-<h2>Funcionários e senhas</h2>
+</details>
+
+<details class="menu" id="menuFuncionarios">
+<summary>👥 Cadastrar e editar funcionários</summary>
 <div id="listaFuncionarios"></div>
-<div class="grid">
-<div><label>Nome do novo funcionário</label><input id="novoNome"></div>
-<div><label>PIN (4 dígitos)</label><input id="novoPin" inputmode="numeric" maxlength="4"></div>
-</div>
+<h2 style="margin-top:18px">Novo funcionário</h2>
+<label>Nome</label>
+<input id="novoNome">
+<label>Telefone de contato</label>
+<input id="novoTelefone" type="tel" placeholder="Ex.: 44 99999-9999">
+<label>PIN (4 dígitos)</label>
+<input id="novoPin" inputmode="numeric" maxlength="4">
 <button class="sec" onclick="addFuncionario()">Adicionar funcionário</button>
-<label>Trocar senha do síndico</label>
+</details>
+
+<details class="menu" id="menuSenha">
+<summary>🔑 Senha do síndico</summary>
+<label>Nova senha</label>
 <input id="novaSenhaSindico" type="password">
 <button class="sec" onclick="trocarSenhaSindico()">Salvar nova senha</button>
-</section>
+</details>
+
 </div>
 </main>
 <div id="impressao"></div>
@@ -249,7 +287,7 @@ const dataBR=d=>d?d.split('-').reverse().join('/'):'';
 function padrao(){
   let casas={}; for(let i=1;i<=168;i++) casas[i]={nome:'',telefone:''};
   return {senhaSindico:'1234',
-    funcionarios:[{id:'f1',nome:'Zelador',pin:'1111'},{id:'f2',nome:'Auxiliar de Serviços Gerais',pin:'2222'}],
+    funcionarios:[{id:'f1',nome:'Zelador',pin:'1111',telefone:''},{id:'f2',nome:'Auxiliar de Serviços Gerais',pin:'2222',telefone:''}],
     casas:casas,jornadas:[],encomendas:[],multas:[],mudancas:[],atualizadoEm:0};
 }
 function arrumar(d){
@@ -262,7 +300,10 @@ function arrumar(d){
   if(!Array.isArray(d.multas))d.multas=[];
   if(!Array.isArray(d.mudancas))d.mudancas=[];
   if(!d.atualizadoEm)d.atualizadoEm=0;
-  d.funcionarios.forEach(f=>{if(f.nome==='Faxineira')f.nome='Auxiliar de Serviços Gerais'});
+  d.funcionarios.forEach(f=>{
+    if(f.nome==='Faxineira')f.nome='Auxiliar de Serviços Gerais';
+    if(!f.telefone)f.telefone='';
+  });
   for(let i=1;i<=168;i++){
     if(typeof d.casas[i]==='string') d.casas[i]={nome:d.casas[i],telefone:''};
     if(!d.casas[i]) d.casas[i]={nome:'',telefone:''};
@@ -361,7 +402,7 @@ function nomeMorador(casa){return (dados.casas[casa]&&dados.casas[casa].nome)||'
 function telMorador(casa){return (dados.casas[casa]&&dados.casas[casa].telefone)||''}
 function ehSindico(){return usuario&&usuario.tipo==='sindico'}
 
-/* LOGIN */
+/* LOGIN E MENU */
 function montarLogin(){
   let atual=$('quemEntra').value;
   $('quemEntra').innerHTML=dados.funcionarios.map(f=>'<option value="'+f.id+'">'+esc(f.nome)+'</option>').join('')
@@ -382,23 +423,45 @@ function entrar(){
   $('pin').value='';$('erroLogin').textContent='';
   $('telaLogin').style.display='none';
   $('quemLogado').textContent='Olá, '+usuario.nome;
-  document.querySelectorAll('nav button').forEach(b=>b.style.display='');
-  if(usuario.tipo!=='sindico'){$('btnMultas').style.display='none';$('btnSindico').style.display='none'}
+  $('navFuncionario').style.display=ehSindico()?'none':'grid';
+  $('barraMenu').style.display=ehSindico()?'block':'none';
+  $('menuCascata').style.display='none';
   aba('ponto');mostrar();
 }
-function sair(){usuario=null;$('telaLogin').style.display='flex';montarLogin()}
+function sair(){
+  usuario=null;
+  $('telaLogin').style.display='flex';
+  $('menuCascata').style.display='none';
+  montarLogin();
+}
 let timerTrava=null;
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden) timerTrava=setTimeout(()=>{if(usuario)sair()},5*60000);
   else clearTimeout(timerTrava);
 });
+function abrirMenu(){
+  let m=$('menuCascata');
+  m.style.display=m.style.display==='block'?'none':'block';
+}
+function irPara(nome){
+  $('menuCascata').style.display='none';
+  aba(nome);
+}
+function irParaSindico(secao){
+  $('menuCascata').style.display='none';
+  aba('sindico');
+  ['menuMudancas','menuFolha','menuFuncionarios','menuSenha'].forEach(id=>{
+    $(id).open=(id===secao);
+  });
+  $(secao).scrollIntoView();
+}
 function aba(nome){
   if((nome==='multas'||nome==='sindico')&&!ehSindico()){alert('Essa área é só do síndico.');return}
   document.querySelectorAll('.aba').forEach(e=>e.classList.remove('ativa'));
   $(nome).classList.add('ativa');
-  document.querySelectorAll('nav button').forEach(e=>e.classList.remove('ativo'));
-  let mapa={ponto:'btnPonto',encomendas:'btnEncomendas',casas:'btnCasas',prestadores:'btnPrestadores',multas:'btnMultas',sindico:'btnSindico'};
-  $(mapa[nome]).classList.add('ativo');
+  document.querySelectorAll('#navFuncionario button').forEach(e=>e.classList.remove('ativo'));
+  let mapa={ponto:'btnPonto',encomendas:'btnEncomendas',casas:'btnCasas',prestadores:'btnPrestadores'};
+  if(mapa[nome])$(mapa[nome]).classList.add('ativo');
   if(nome==='prestadores'&&!$('pEntrada').value){
     let agora=new Date();
     agora.setMinutes(agora.getMinutes()-agora.getTimezoneOffset());
@@ -415,7 +478,7 @@ function addMudanca(){
   if(!$('muData').value){alert('Informe o dia da mudança.');return}
   if(!$('muHora').value){alert('Informe o horário da mudança.');return}
   dados.mudancas.push({id:novoId(),casa:casa,tipo:$('muTipo').value,
-    data:$('muData').value,hora:$('muHora').value,obs:$('muObs').value.trim(),
+    data:$('muData').value,[STRIPPED]
     confirmadaEm:'',confirmadaPor:'',atualizadoEm:Date.now()});
   $('muCasa').value='';$('muData').value='';$('muHora').value='';$('muObs').value='';
   salvar();
@@ -549,7 +612,7 @@ function horasJornada(j){
 function mostrarPonto(){
   if(!usuario)return;
   if(usuario.tipo==='sindico'){
-    $('statusPonto').innerHTML='<p>Você está como síndico. A folha de ponto fica na aba <b>Síndico</b>.</p>';
+    $('statusPonto').innerHTML='<p>Você está como síndico. A folha de ponto fica no <b>☰ Menu</b>.</p>';
     $('botoesPonto').innerHTML='';$('resumoPonto').innerHTML='';$('listaJornadas').innerHTML='';
     $('qtdJornadas').textContent='Jornadas registradas ('+dados.jornadas.length+')';
     return;
@@ -702,8 +765,20 @@ function mostrarSindico(){
   $('fFuncionario').innerHTML=dados.funcionarios.map(f=>'<option value="'+f.id+'">'+esc(f.nome)+'</option>').join('');
   if(!$('fMes').value)$('fMes').value=new Date().toISOString().slice(0,7);
   $('listaFuncionarios').innerHTML=dados.funcionarios.map(f=>
-    '<div class="cartao"><b>'+esc(f.nome)+'</b> - PIN '+esc(f.pin)
-    +'<br><button class="sec" onclick="trocarPin(\''+f.id+'\')">Trocar PIN</button></div>').join('');
+    '<div class="cartao">'
+    +'<label>Nome</label><input value="'+esc(f.nome)+'" onchange="editarFuncionario(\''+f.id+'\',\'nome\',this.value)">'
+    +'<label>Telefone de contato</label><input type="tel" value="'+esc(f.telefone||'')+'" placeholder="Ex.: 44 99999-9999" onchange="editarFuncionario(\''+f.id+'\',\'telefone\',this.value)">'
+    +'<label>PIN (4 dígitos)</label><input inputmode="numeric" maxlength="4" value="'+esc(f.pin)+'" onchange="editarFuncionario(\''+f.id+'\',\'pin\',this.value)">'
+    +'</div>').join('');
+}
+function editarFuncionario(id,campo,valor){
+  if(!ehSindico())return;
+  let f=dados.funcionarios.find(x=>x.id===id);if(!f)return;
+  valor=valor.trim();
+  if(campo==='nome'&&!valor){alert('O nome não pode ficar vazio.');mostrarSindico();return}
+  if(campo==='pin'&&valor.length!==4){alert('O PIN precisa ter 4 dígitos.');mostrarSindico();return}
+  f[campo]=valor;
+  salvar();montarLogin();
 }
 function folhaPonto(){
   let id=$('fFuncionario').value,mes=$('fMes').value;
@@ -733,16 +808,9 @@ function addFuncionario(){
   if(!ehSindico())return;
   let nome=$('novoNome').value.trim(),pin=$('novoPin').value.trim();
   if(!nome||pin.length!==4){alert('Informe o nome e um PIN de 4 dígitos.');return}
-  dados.funcionarios.push({id:novoId(),nome:nome,pin:pin});
-  $('novoNome').value='';$('novoPin').value='';salvar();montarLogin();
-}
-function trocarPin(id){
-  if(!ehSindico())return;
-  let f=dados.funcionarios.find(x=>x.id===id);
-  let pin=prompt('Novo PIN de '+f.nome+' (4 dígitos):',f.pin);
-  if(pin===null)return;
-  if(pin.trim().length!==4){alert('O PIN precisa ter 4 dígitos.');return}
-  f.pin=pin.trim();salvar();
+  dados.funcionarios.push({id:novoId(),nome:nome,pin:pin,telefone:$('novoTelefone').value.trim()});
+  $('novoNome').value='';$('novoPin').value='';$('novoTelefone').value='';
+  salvar();montarLogin();
 }
 function trocarSenhaSindico(){
   if(!ehSindico())return;
@@ -754,11 +822,12 @@ function trocarSenhaSindico(){
 function mostrar(){mostrarMudancas();mostrarPonto();mostrarEncomendas();mostrarCasas();mostrarPrestadores();mostrarMultas();mostrarSindico()}
 
 window.aba=aba;window.entrar=entrar;window.sair=sair;window.baterPonto=baterPonto;
+window.abrirMenu=abrirMenu;window.irPara=irPara;window.irParaSindico=irParaSindico;
 window.mostrarMorador=mostrarMorador;window.addEncomenda=addEncomenda;
 window.avisarWhats=avisarWhats;window.entregar=entregar;window.mostrarCasas=mostrarCasas;
 window.salvarMorador=salvarMorador;window.addMulta=addMulta;window.situacaoMulta=situacaoMulta;
 window.pdfMulta=pdfMulta;window.folhaPonto=folhaPonto;window.pdfFolha=pdfFolha;
-window.addFuncionario=addFuncionario;window.trocarPin=trocarPin;window.trocarSenhaSindico=trocarSenhaSindico;
+window.addFuncionario=addFuncionario;window.editarFuncionario=editarFuncionario;window.trocarSenhaSindico=trocarSenhaSindico;
 window.addMudanca=addMudanca;window.confirmarMudanca=confirmarMudanca;
 window.lerFoto=lerFoto;window.addPrestador=addPrestador;window.registrarSaida=registrarSaida;
 
@@ -766,4 +835,4 @@ montarLogin();mostrar();conectar();
 </script>
 </body>
 </html>
-<!-- Portal dos Ventos - Versao 5 -->
+<!-- Portal dos Ventos - Versao 7 -->
