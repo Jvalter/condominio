@@ -40,6 +40,8 @@ button.verde{background:#1e9e4a}
 button.vermelho{background:#c0392b}
 button.laranja{background:#e67e22}
 .aba{display:none}.aba.ativa{display:block}
+.secaoSindico{display:none}
+.secaoSindico.ativa{display:block}
 .cartao{position:relative;background:#f7fafc;border:1px solid #dde8ef;border-left:6px solid #f5b700;border-radius:10px;padding:10px;margin:8px 0;font-size:14px;line-height:1.5}
 .cartao button{width:auto;padding:8px 14px;margin:6px 6px 0 0;font-size:13px}
 .cartao input{margin-top:6px}
@@ -47,6 +49,7 @@ button.laranja{background:#e67e22}
 .cartao img.fotoDoc.grande{width:100%}
 .avisoMudanca{background:#fff6d6;border:2px solid #f5b700;border-radius:12px;padding:14px;margin:10px 0;font-size:16px;line-height:1.5}
 .avisoMudanca b{font-size:18px}
+#muMoradorAtual{font-size:14px;color:#0a5480;margin-top:6px}
 #fotoPreview{width:100%;max-width:320px;border-radius:10px;margin-top:8px;display:none}
 .resumo{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .resumo div{background:#e3f0f8;border-radius:10px;padding:10px}
@@ -62,9 +65,6 @@ table{width:100%;border-collapse:collapse;font-size:13px}
 th,td{border:1px solid #ccc;padding:6px;text-align:left}
 details{margin-top:14px;border-top:1px solid #ddd;padding-top:10px}
 summary{font-weight:bold;color:#0a5480;padding:8px 0}
-details.menu{border:1px solid #dde8ef;border-radius:12px;padding:6px 14px 14px;margin:10px 0;background:#fff}
-details.menu>summary{font-size:17px;padding:12px 0;list-style:none}
-details.menu>summary::-webkit-details-marker{display:none}
 @media print{body>*{display:none}#impressao{display:block!important}}
 #impressao{display:none;color:#000;padding:30px;font-family:Arial}
 #impressao h1{color:#0a5480;text-align:center;margin:0}
@@ -85,7 +85,7 @@ details.menu>summary::-webkit-details-marker{display:none}
   <input id="pin" type="password" inputmode="numeric" maxlength="8">
   <button onclick="entrar()">Entrar</button>
   <div id="erroLogin"></div>
-  <small style="color:#999">Versão 9</small>
+  <small style="color:#999">Versão 11</small>
  </div>
 </div>
 
@@ -210,12 +210,22 @@ details.menu>summary::-webkit-details-marker{display:none}
 
 <div id="sindico" class="aba">
 
-<details class="menu" id="menuMudancas" open>
-<summary>🚚 Cadastro de mudanças</summary>
+<section class="secaoSindico ativa" id="menuMudancas">
+<h2>🚚 Cadastro de mudanças</h2>
 <label>Casa</label>
-<input id="muCasa" type="number" min="1" max="168">
+<input id="muCasa" type="number" min="1" max="168" oninput="mostrarMoradorAtual()">
+<div id="muMoradorAtual"></div>
 <label>Tipo</label>
-<select id="muTipo"><option>Entrada de morador</option><option>Saída de morador</option></select>
+<select id="muTipo" onchange="mostrarMoradorAtual()">
+<option>Entrada de morador</option>
+<option>Saída de morador</option>
+</select>
+<div id="blocoMoradorNovo">
+<label>Nome do morador novo</label>
+<input id="muNovoNome">
+<label>WhatsApp do morador novo</label>
+<input id="muNovoTelefone" type="tel" placeholder="Ex.: 44 99999-9999">
+</div>
 <label>Dia</label>
 <input id="muData" type="date">
 <label>Horário</label>
@@ -223,21 +233,28 @@ details.menu>summary::-webkit-details-marker{display:none}
 <label>Observação (opcional)</label>
 <input id="muObs" placeholder="Ex.: caminhão de mudança, liberar portão">
 <button onclick="addMudanca()">Cadastrar e avisar funcionários</button>
-<div id="listaMudancas"></div>
+<h2 style="margin-top:18px" id="tituloMudancasPendentes"></h2>
+<div id="listaMudancasPendentes"></div>
+<details>
+<summary id="tituloMudancasHistorico"></summary>
+<label>Buscar no histórico pela casa</label>
+<input id="buscaMudanca" type="number" placeholder="Digite o número da casa" oninput="mostrarMudancas()">
+<div id="listaMudancasHistorico"></div>
 </details>
+</section>
 
-<details class="menu" id="menuFolha">
-<summary>📋 Folha de ponto</summary>
+<section class="secaoSindico" id="menuFolha">
+<h2>📋 Folha de ponto</h2>
 <label>Funcionário</label>
 <select id="fFuncionario"></select>
 <label>Mês</label>
 <input id="fMes" type="month">
 <button onclick="folhaPonto()">Gerar folha de ponto</button>
 <div id="resultadoFolha" style="margin-top:12px"></div>
-</details>
+</section>
 
-<details class="menu" id="menuFuncionarios">
-<summary>👥 Cadastrar e editar funcionários</summary>
+<section class="secaoSindico" id="menuFuncionarios">
+<h2>👥 Cadastrar e editar funcionários</h2>
 <div id="listaFuncionarios"></div>
 <h2 style="margin-top:18px">Novo funcionário</h2>
 <label>Nome</label>
@@ -247,14 +264,14 @@ details.menu>summary::-webkit-details-marker{display:none}
 <label>PIN (4 dígitos)</label>
 <input id="novoPin" inputmode="numeric" maxlength="4">
 <button class="sec" onclick="addFuncionario()">Adicionar funcionário</button>
-</details>
+</section>
 
-<details class="menu" id="menuSenha">
-<summary>🔑 Senha do síndico</summary>
+<section class="secaoSindico" id="menuSenha">
+<h2>🔑 Senha do síndico</h2>
 <label>Nova senha</label>
 <input id="novaSenhaSindico" type="password">
 <button class="sec" onclick="trocarSenhaSindico()">Salvar nova senha</button>
-</details>
+</section>
 
 </div>
 </main>
@@ -454,11 +471,15 @@ function editarItem(tipo,id){
   }else if(tipo==='mudancas'){
     let casa=perguntarCasa(item.casa);if(casa==null)return;
     let tipoM=perguntar('Tipo (Entrada de morador ou Saída de morador):',item.tipo);if(tipoM===null)return;
+    let novoNome=perguntar('Nome do morador novo (se for entrada):',item.novoNome||'');if(novoNome===null)return;
+    let novoTel=perguntar('WhatsApp do morador novo:',item.novoTelefone||'');if(novoTel===null)return;
     let data=perguntar('Dia (ano-mês-dia):',item.data);if(data===null)return;
     let hora=perguntar('Horário (hora:minuto):',item.hora);if(hora===null)return;
     let obs=perguntar('Observação:',item.obs);if(obs===null)return;
     item.casa=casa;
     if(tipoM)item.tipo=tipoM;
+    item.novoNome=novoNome;
+    item.novoTelefone=novoTel;
     if(/^\d{4}-\d{2}-\d{2}$/.test(data))item.data=data;
     if(/^\d{2}:\d{2}$/.test(hora))item.hora=hora;
     item.obs=obs;
@@ -553,10 +574,9 @@ function irPara(nome){
 function irParaSindico(secao){
   $('menuCascata').style.display='none';
   aba('sindico');
-  ['menuMudancas','menuFolha','menuFuncionarios','menuSenha'].forEach(id=>{
-    $(id).open=(id===secao);
-  });
-  $(secao).scrollIntoView();
+  document.querySelectorAll('.secaoSindico').forEach(e=>e.classList.remove('ativa'));
+  $(secao).classList.add('ativa');
+  window.scrollTo(0,0);
 }
 function aba(nome){
   if((nome==='multas'||nome==='sindico')&&!ehSindico()){alert('Essa área é só do síndico.');return}
@@ -574,16 +594,38 @@ function aba(nome){
 }
 
 /* MUDANCAS */
+function mostrarMoradorAtual(){
+  let casa=Number($('muCasa').value);
+  let entrada=$('muTipo').value==='Entrada de morador';
+  $('blocoMoradorNovo').style.display=entrada?'block':'none';
+  if(!casa||casa<1||casa>168){$('muMoradorAtual').textContent='';return}
+  let nome=nomeMorador(casa),tel=telMorador(casa);
+  if(!nome&&!tel){
+    $('muMoradorAtual').textContent='Casa '+casa+' está sem morador cadastrado.';
+  }else if(entrada){
+    $('muMoradorAtual').textContent='Morador atual: '+nome+(tel?' - '+tel:'')+'. Ao confirmar a mudança, ele será excluído e o novo cadastrado no lugar.';
+  }else{
+    $('muMoradorAtual').textContent='Morador atual: '+nome+(tel?' - '+tel:'')+'. Ao confirmar a saída, esse cadastro será excluído.';
+  }
+}
 function addMudanca(){
   if(!ehSindico()){alert('Só o síndico pode cadastrar mudança.');return}
   let casa=Number($('muCasa').value);
   if(!casa||casa<1||casa>168){alert('Informe a casa, de 1 a 168.');return}
   if(!$('muData').value){alert('Informe o dia da mudança.');return}
   if(!$('muHora').value){alert('Informe o horário da mudança.');return}
+  let entrada=$('muTipo').value==='Entrada de morador';
+  let novoNome=$('muNovoNome').value.trim();
+  let novoTelefone=$('muNovoTelefone').value.trim();
+  if(entrada&&!novoNome){alert('Informe o nome do morador novo que está chegando.');return}
+  if(entrada&&!novoTelefone&&!confirm('Cadastrar o morador novo sem WhatsApp? Depois não dá pra avisar encomenda pra ele.'))return;
   let m={};
   m.id=novoId();
   m.casa=casa;
   m.tipo=$('muTipo').value;
+  m.moradorAntigo=nomeMorador(casa);
+  m.novoNome=entrada?novoNome:'';
+  m.novoTelefone=entrada?novoTelefone:'';
   m.data=$('muData').value;
   m.hora=$('muHora').value;
   m.obs=$('muObs').value.trim();
@@ -592,38 +634,68 @@ function addMudanca(){
   m.atualizadoEm=Date.now();
   dados.mudancas.push(m);
   $('muCasa').value='';$('muData').value='';$('muHora').value='';$('muObs').value='';
+  $('muNovoNome').value='';$('muNovoTelefone').value='';
+  $('muMoradorAtual').textContent='';
   salvar();
   alert('Mudança cadastrada! O aviso já aparece pro zelador e pra auxiliar.');
 }
 function confirmarMudanca(id){
   let m=dados.mudancas.find(x=>x.id===id);if(!m)return;
-  if(!confirm('Confirmar que a mudança da casa '+m.casa+' aconteceu?'))return;
+  let entrada=m.tipo==='Entrada de morador';
+  let aviso='Confirmar que a mudança da casa '+m.casa+' aconteceu?';
+  if(entrada&&m.novoNome)aviso+='\n\nO cadastro da casa passa a ser de '+m.novoNome+'.';
+  if(!entrada)aviso+='\n\nO cadastro do morador atual da casa será excluído.';
+  if(!confirm(aviso))return;
   m.confirmadaEm=new Date().toISOString();
   m.confirmadaPor=usuario.nome;
   m.atualizadoEm=Date.now();
+  if(entrada){
+    dados.casas[m.casa]={nome:m.novoNome||'',telefone:m.novoTelefone||''};
+  }else{
+    dados.casas[m.casa]={nome:'',telefone:''};
+  }
   salvar();
+}
+function textoTrocaMorador(m){
+  if(m.tipo==='Entrada de morador'){
+    return '<br>👤 '+(m.moradorAntigo?esc(m.moradorAntigo)+' sai, ':'')
+      +'<b>'+esc(m.novoNome||'morador novo')+'</b> entra'
+      +(m.novoTelefone?' - '+esc(m.novoTelefone):'');
+  }
+  return m.moradorAntigo?'<br>👤 '+esc(m.moradorAntigo)+' sai, cadastro será excluído':'';
+}
+function cartaoMudanca(m){
+  return '<div class="cartao"><b>Casa '+m.casa+'</b> - '+esc(m.tipo)
+    +textoTrocaMorador(m)
+    +'<br>'+dataBR(m.data)+' às '+esc(m.hora||'')+(m.obs?' - '+esc(m.obs):'')
+    +'<br>'+(m.confirmadaEm
+      ?'✅ Confirmada por '+esc(m.confirmadaPor)+' em '+new Date(m.confirmadaEm).toLocaleString('pt-BR')
+      :'⏳ Aguardando confirmação do funcionário')
+    +botoesAdmin('mudancas',m.id)
+    +'</div>';
 }
 function mostrarMudancas(){
   let pendentes=dados.mudancas.filter(m=>!m.confirmadaEm)
     .sort((a,b)=>(a.data+(a.hora||'')).localeCompare(b.data+(b.hora||'')));
+  let historico=dados.mudancas.filter(m=>m.confirmadaEm)
+    .sort((a,b)=>(b.data+(b.hora||'')).localeCompare(a.data+(a.hora||'')));
   $('avisosMudanca').innerHTML=pendentes.map(m=>
     '<div class="avisoMudanca">🚚 <b>Mudança - Casa '+m.casa+'</b>'
-    +(nomeMorador(m.casa)?' - '+esc(nomeMorador(m.casa)):'')
+    +textoTrocaMorador(m)
     +'<br>'+esc(m.tipo)+' - '+dataBR(m.data)+' às '+esc(m.hora||'')
     +(m.obs?'<br>'+esc(m.obs):'')
     +(usuario&&usuario.tipo==='funcionario'
       ?'<button class="verde" onclick="confirmarMudanca(\''+m.id+'\')">Confirmar mudança</button>'
       :'<br><small>Aguardando confirmação do funcionário</small>')
     +'</div>').join('');
-  $('listaMudancas').innerHTML=dados.mudancas.slice()
-    .sort((a,b)=>(b.data+(b.hora||'')).localeCompare(a.data+(a.hora||''))).map(m=>
-    '<div class="cartao"><b>Casa '+m.casa+'</b> - '+esc(m.tipo)
-    +'<br>'+dataBR(m.data)+' às '+esc(m.hora||'')+(m.obs?' - '+esc(m.obs):'')
-    +'<br>'+(m.confirmadaEm
-      ?'✅ Confirmada por '+esc(m.confirmadaPor)+' em '+new Date(m.confirmadaEm).toLocaleString('pt-BR')
-      :'⏳ Aguardando confirmação')
-    +botoesAdmin('mudancas',m.id)
-    +'</div>').join('')||'<div class="cartao">Nenhuma mudança cadastrada.</div>';
+  $('tituloMudancasPendentes').textContent='Mudanças pendentes ('+pendentes.length+')';
+  $('listaMudancasPendentes').innerHTML=pendentes.map(cartaoMudanca).join('')
+    ||'<div class="cartao">Nenhuma mudança pendente.</div>';
+  $('tituloMudancasHistorico').textContent='Ver histórico de mudanças ('+historico.length+')';
+  let busca=$('buscaMudanca').value;
+  let filtrado=busca?historico.filter(m=>String(m.casa)===busca):historico;
+  $('listaMudancasHistorico').innerHTML=filtrado.map(cartaoMudanca).join('')
+    ||'<div class="cartao">'+(busca?'Nenhuma mudança confirmada dessa casa.':'Nenhuma mudança confirmada ainda.')+'</div>';
 }
 
 /* PRESTADORES */
@@ -957,14 +1029,15 @@ window.avisarWhats=avisarWhats;window.entregar=entregar;window.mostrarCasas=most
 window.salvarMorador=salvarMorador;window.addMulta=addMulta;window.situacaoMulta=situacaoMulta;
 window.pdfMulta=pdfMulta;window.folhaPonto=folhaPonto;window.pdfFolha=pdfFolha;
 window.addFuncionario=addFuncionario;window.editarFuncionario=editarFuncionario;window.trocarSenhaSindico=trocarSenhaSindico;
-window.addMudanca=addMudanca;window.confirmarMudanca=confirmarMudanca;
+window.addMudanca=addMudanca;window.confirmarMudanca=confirmarMudanca;window.mostrarMudancas=mostrarMudancas;
+window.mostrarMoradorAtual=mostrarMoradorAtual;
 window.lerFoto=lerFoto;window.addPrestador=addPrestador;window.registrarSaida=registrarSaida;
 window.editarItem=editarItem;window.excluirItem=excluirItem;
 window.editarPrestador=editarPrestador;window.excluirPrestador=excluirPrestador;
 window.excluirFuncionario=excluirFuncionario;
 
-montarLogin();mostrar();conectar();
+montarLogin();mostrar();mostrarMoradorAtual();conectar();
 </script>
 </body>
 </html>
-<!-- Portal dos Ventos - Versao 9 -->
+<!-- Portal dos Ventos - Versao 11 -->
