@@ -17,9 +17,10 @@ body{font-family:Arial,sans-serif;margin:0;background:#eef5f9;color:#222;padding
 header{background:#fff;color:#0a5480;padding:10px;text-align:center;border-bottom:3px solid #127aaf}
 header img{width:200px;max-width:70%;display:block;margin:0 auto 4px}
 header small{color:#555}
+#statusNuvem{font-size:12px;color:#127aaf}
 #btnSair{width:auto;padding:6px 14px;margin:6px 0 0;font-size:13px;background:#0a5480}
-nav{position:sticky;top:0;z-index:10;display:grid;grid-template-columns:repeat(5,1fr);background:#0a5480}
-nav button{margin:0;padding:13px 2px;background:none;border-radius:0;font-size:12px;color:#d3e9f5}
+nav{position:sticky;top:0;z-index:10;display:grid;grid-template-columns:repeat(6,1fr);background:#0a5480}
+nav button{margin:0;padding:13px 2px;background:none;border-radius:0;font-size:11px;color:#d3e9f5}
 nav button.ativo{background:#fff;color:#0a5480}
 main{max-width:900px;margin:auto;padding:10px}
 section{background:#fff;border-radius:12px;padding:14px;margin:10px 0}
@@ -35,6 +36,10 @@ button.verde{background:#1e9e4a}
 .cartao{position:relative;background:#f7fafc;border:1px solid #dde8ef;border-left:6px solid #f5b700;border-radius:10px;padding:10px;margin:8px 0;font-size:14px;line-height:1.5}
 .cartao button{width:auto;padding:8px 14px;margin:6px 6px 0 0;font-size:13px}
 .cartao input{margin-top:6px}
+.cartao img.fotoDoc{width:110px;border-radius:8px;display:block;margin-top:6px}
+.avisoMudanca{background:#fff6d6;border:2px solid #f5b700;border-radius:12px;padding:14px;margin:10px 0;font-size:16px;line-height:1.5}
+.avisoMudanca b{font-size:18px}
+#fotoPreview{width:100%;max-width:320px;border-radius:10px;margin-top:8px;display:none}
 .resumo{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .resumo div{background:#e3f0f8;border-radius:10px;padding:10px}
 .resumo small{display:block;color:#555;font-size:12px}
@@ -69,25 +74,28 @@ summary{font-weight:bold;color:#0a5480;padding:8px 0}
   <input id="pin" type="password" inputmode="numeric" maxlength="8">
   <button onclick="entrar()">Entrar</button>
   <div id="erroLogin"></div>
-  <small style="color:#999">Versão 3</small>
+  <small style="color:#999">Versão 5</small>
  </div>
 </div>
 
 <header>
 <img src="logo.png" alt="Portal dos Ventos">
 <small id="quemLogado"></small><br>
+<small id="statusNuvem">Conectando...</small><br>
 <button id="btnSair" onclick="sair()">Trocar usuário</button>
 </header>
 <nav>
 <button id="btnPonto" class="ativo" onclick="aba('ponto')">Ponto</button>
 <button id="btnEncomendas" onclick="aba('encomendas')">Encomendas</button>
 <button id="btnCasas" onclick="aba('casas')">Casas</button>
+<button id="btnPrestadores" onclick="aba('prestadores')">Prestadores</button>
 <button id="btnMultas" onclick="aba('multas')">Multas</button>
 <button id="btnSindico" onclick="aba('sindico')">Síndico</button>
 </nav>
 <main>
 
 <div id="ponto" class="aba ativa">
+<div id="avisosMudanca"></div>
 <section>
 <h2>Meu ponto</h2>
 <div id="statusPonto"></div>
@@ -130,6 +138,29 @@ summary{font-weight:bold;color:#0a5480;padding:8px 0}
 </section>
 </div>
 
+<div id="prestadores" class="aba">
+<section>
+<h2>Prestador de serviço entrando</h2>
+<label>Foto da CNH ou identidade</label>
+<input id="pFoto" type="file" accept="image/*" capture="environment" onchange="lerFoto(this)">
+<img id="fotoPreview">
+<div class="grid">
+<div><label>Nome do prestador</label><input id="pNome"></div>
+<div><label>Empresa</label><input id="pEmpresa" placeholder="Ex.: Vivo, encanador autônomo"></div>
+<div><label>Casa do serviço</label><input id="pCasa" type="number" min="1" max="168"></div>
+<div><label>Entrada</label><input id="pEntrada" type="datetime-local"></div>
+</div>
+<label>Serviço / observação</label>
+<input id="pObs" placeholder="Ex.: instalação de internet">
+<button onclick="addPrestador()">Registrar entrada</button>
+</section>
+<section>
+<h2 id="tituloDentro"></h2>
+<div id="listaDentro"></div>
+<details><summary>Ver quem já saiu</summary><div id="listaSairam"></div></details>
+</section>
+</div>
+
 <div id="multas" class="aba">
 <section>
 <h2>Nova multa</h2>
@@ -150,6 +181,19 @@ summary{font-weight:bold;color:#0a5480;padding:8px 0}
 </div>
 
 <div id="sindico" class="aba">
+<section>
+<h2>Cadastrar mudança</h2>
+<div class="grid">
+<div><label>Casa</label><input id="muCasa" type="number" min="1" max="168"></div>
+<div><label>Tipo</label><select id="muTipo"><option>Entrada de morador</option><option>Saída de morador</option></select></div>
+<div><label>Dia</label><input id="muData" type="date"></div>
+<div><label>Horário</label><input id="muHora" type="time"></div>
+</div>
+<label>Observação (opcional)</label>
+<input id="muObs" placeholder="Ex.: caminhão de mudança, liberar portão">
+<button onclick="addMudanca()">Cadastrar e avisar funcionários</button>
+<div id="listaMudancas"></div>
+</section>
 <section>
 <h2>Folha de ponto do mês</h2>
 <div class="grid">
@@ -175,26 +219,143 @@ summary{font-weight:bold;color:#0a5480;padding:8px 0}
 </main>
 <div id="impressao"></div>
 
-<script>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+import { getFirestore, doc, getDoc, setDoc, onSnapshot, collection }
+  from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyBk90ySBCK9isCd2TEJCupM8WdluI47hgM",
+  authDomain: "portal-dos-ventos.firebaseapp.com",
+  projectId: "portal-dos-ventos",
+  storageBucket: "portal-dos-ventos.firebasestorage.app",
+  messagingSenderId: "347789196540",
+  appId: "1:347789196540:web:01e19915fc0c7a45b96b79"
+};
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const refDoc = doc(db, 'condominio', 'dados');
+let pronto = false;
+let timerNuvem = null;
+let prestadores = [];
+let fotoAtual = '';
+
 const $=id=>document.getElementById(id);
 const esc=t=>String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const moeda=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const dataBR=d=>d?d.split('-').reverse().join('/'):'';
 function padrao(){
   let casas={}; for(let i=1;i<=168;i++) casas[i]={nome:'',telefone:''};
   return {senhaSindico:'1234',
     funcionarios:[{id:'f1',nome:'Zelador',pin:'1111'},{id:'f2',nome:'Auxiliar de Serviços Gerais',pin:'2222'}],
-    casas:casas,jornadas:[],encomendas:[],multas:[]};
+    casas:casas,jornadas:[],encomendas:[],multas:[],mudancas:[],atualizadoEm:0};
+}
+function arrumar(d){
+  d=d||padrao();
+  if(!d.senhaSindico)d.senhaSindico='1234';
+  if(!Array.isArray(d.funcionarios)||!d.funcionarios.length)d.funcionarios=padrao().funcionarios;
+  if(!d.casas)d.casas={};
+  if(!Array.isArray(d.jornadas))d.jornadas=[];
+  if(!Array.isArray(d.encomendas))d.encomendas=[];
+  if(!Array.isArray(d.multas))d.multas=[];
+  if(!Array.isArray(d.mudancas))d.mudancas=[];
+  if(!d.atualizadoEm)d.atualizadoEm=0;
+  d.funcionarios.forEach(f=>{if(f.nome==='Faxineira')f.nome='Auxiliar de Serviços Gerais'});
+  for(let i=1;i<=168;i++){
+    if(typeof d.casas[i]==='string') d.casas[i]={nome:d.casas[i],telefone:''};
+    if(!d.casas[i]) d.casas[i]={nome:'',telefone:''};
+  }
+  return d;
 }
 let dados;
-try{dados=JSON.parse(localStorage.getItem('portalVentos'))||padrao()}catch(e){dados=padrao()}
-dados.funcionarios.forEach(f=>{if(f.nome==='Faxineira')f.nome='Auxiliar de Serviços Gerais'});
-for(let i=1;i<=168;i++){
-  if(typeof dados.casas[i]==='string') dados.casas[i]={nome:dados.casas[i],telefone:''};
-  if(!dados.casas[i]) dados.casas[i]={nome:'',telefone:''};
-}
+try{dados=arrumar(JSON.parse(localStorage.getItem('portalVentos')))}catch(e){dados=arrumar(null)}
 localStorage.setItem('portalVentos',JSON.stringify(dados));
 let usuario=null;
-function salvar(){localStorage.setItem('portalVentos',JSON.stringify(dados));mostrar()}
+
+/* SINCRONIZACAO */
+function juntarListas(a,b){
+  let mapa={};
+  a.concat(b).forEach(item=>{
+    if(!item.id)return;
+    if(!mapa[item.id]||(item.atualizadoEm||0)>=(mapa[item.id].atualizadoEm||0))mapa[item.id]=item;
+  });
+  return Object.values(mapa);
+}
+function juntar(local,nuvem){
+  local=arrumar(local);nuvem=arrumar(nuvem);
+  let maisNovo=local.atualizadoEm>=nuvem.atualizadoEm?local:nuvem;
+  let casas={};
+  for(let i=1;i<=168;i++){
+    let a=local.casas[i],b=nuvem.casas[i];
+    casas[i]=(a.nome||a.telefone)&&!(b.nome||b.telefone)?a
+      :(b.nome||b.telefone)&&!(a.nome||a.telefone)?b
+      :maisNovo.casas[i];
+  }
+  return arrumar({
+    senhaSindico:maisNovo.senhaSindico,
+    funcionarios:maisNovo.funcionarios,
+    casas:casas,
+    jornadas:juntarListas(local.jornadas,nuvem.jornadas),
+    encomendas:juntarListas(local.encomendas,nuvem.encomendas),
+    multas:juntarListas(local.multas,nuvem.multas),
+    mudancas:juntarListas(local.mudancas,nuvem.mudancas),
+    atualizadoEm:Math.max(local.atualizadoEm,nuvem.atualizadoEm)
+  });
+}
+function salvarNaNuvem(){
+  if(!pronto)return;
+  $('statusNuvem').textContent='Salvando na nuvem...';
+  clearTimeout(timerNuvem);
+  timerNuvem=setTimeout(async()=>{
+    try{
+      await setDoc(refDoc,{dados:dados});
+      $('statusNuvem').textContent='☁️ Sincronizado';
+    }catch(e){
+      $('statusNuvem').textContent='Sem internet: salvo só neste aparelho';
+    }
+  },800);
+}
+async function conectar(){
+  try{
+    await signInAnonymously(auth);
+    let foto=await getDoc(refDoc);
+    pronto=true;
+    if(foto.exists()&&foto.data().dados){
+      dados=juntar(dados,foto.data().dados);
+      dados.atualizadoEm=Date.now();
+      localStorage.setItem('portalVentos',JSON.stringify(dados));
+      montarLogin();mostrar();salvarNaNuvem();
+    }else{
+      dados.atualizadoEm=Date.now();
+      salvarNaNuvem();
+    }
+    onSnapshot(refDoc,f=>{
+      if(f.metadata.hasPendingWrites)return;
+      if(f.exists()&&f.data().dados&&(f.data().dados.atualizadoEm||0)>dados.atualizadoEm){
+        dados=juntar(dados,f.data().dados);
+        localStorage.setItem('portalVentos',JSON.stringify(dados));
+        montarLogin();mostrar();
+        $('statusNuvem').textContent='☁️ Sincronizado';
+      }
+    });
+    onSnapshot(collection(db,'prestadores'),snap=>{
+      prestadores=snap.docs.map(d=>d.data())
+        .sort((a,b)=>(b.entrada||'').localeCompare(a.entrada||''));
+      mostrarPrestadores();
+    });
+  }catch(e){
+    pronto=false;
+    $('statusNuvem').textContent='Sem conexão com a nuvem: usando dados deste aparelho';
+  }
+}
+function salvar(){
+  dados.atualizadoEm=Date.now();
+  localStorage.setItem('portalVentos',JSON.stringify(dados));
+  salvarNaNuvem();
+  mostrar();
+}
 function novoId(){return Date.now()+'-'+Math.random().toString(36).slice(2)}
 function nomeMorador(casa){return (dados.casas[casa]&&dados.casas[casa].nome)||''}
 function telMorador(casa){return (dados.casas[casa]&&dados.casas[casa].telefone)||''}
@@ -202,8 +363,10 @@ function ehSindico(){return usuario&&usuario.tipo==='sindico'}
 
 /* LOGIN */
 function montarLogin(){
+  let atual=$('quemEntra').value;
   $('quemEntra').innerHTML=dados.funcionarios.map(f=>'<option value="'+f.id+'">'+esc(f.nome)+'</option>').join('')
     +'<option value="sindico">Síndico</option>';
+  if(atual)$('quemEntra').value=atual;
   $('quemEntra').onchange=()=>{$('rotuloPin').textContent=$('quemEntra').value==='sindico'?'Senha do síndico':'PIN de 4 dígitos'};
 }
 function entrar(){
@@ -234,8 +397,129 @@ function aba(nome){
   document.querySelectorAll('.aba').forEach(e=>e.classList.remove('ativa'));
   $(nome).classList.add('ativa');
   document.querySelectorAll('nav button').forEach(e=>e.classList.remove('ativo'));
-  let mapa={ponto:'btnPonto',encomendas:'btnEncomendas',casas:'btnCasas',multas:'btnMultas',sindico:'btnSindico'};
-  $(mapa[nome]).classList.add('ativo');window.scrollTo(0,0);
+  let mapa={ponto:'btnPonto',encomendas:'btnEncomendas',casas:'btnCasas',prestadores:'btnPrestadores',multas:'btnMultas',sindico:'btnSindico'};
+  $(mapa[nome]).classList.add('ativo');
+  if(nome==='prestadores'&&!$('pEntrada').value){
+    let agora=new Date();
+    agora.setMinutes(agora.getMinutes()-agora.getTimezoneOffset());
+    $('pEntrada').value=agora.toISOString().slice(0,16);
+  }
+  window.scrollTo(0,0);
+}
+
+/* MUDANCAS */
+function addMudanca(){
+  if(!ehSindico()){alert('Só o síndico pode cadastrar mudança.');return}
+  let casa=Number($('muCasa').value);
+  if(!casa||casa<1||casa>168){alert('Informe a casa, de 1 a 168.');return}
+  if(!$('muData').value){alert('Informe o dia da mudança.');return}
+  if(!$('muHora').value){alert('Informe o horário da mudança.');return}
+  dados.mudancas.push({id:novoId(),casa:casa,tipo:$('muTipo').value,
+    data:$('muData').value,hora:$('muHora').value,obs:$('muObs').value.trim(),
+    confirmadaEm:'',confirmadaPor:'',atualizadoEm:Date.now()});
+  $('muCasa').value='';$('muData').value='';$('muHora').value='';$('muObs').value='';
+  salvar();
+  alert('Mudança cadastrada! O aviso já aparece pro zelador e pra auxiliar.');
+}
+function confirmarMudanca(id){
+  let m=dados.mudancas.find(x=>x.id===id);if(!m)return;
+  if(!confirm('Confirmar que a mudança da casa '+m.casa+' aconteceu?'))return;
+  m.confirmadaEm=new Date().toISOString();
+  m.confirmadaPor=usuario.nome;
+  m.atualizadoEm=Date.now();
+  salvar();
+}
+function mostrarMudancas(){
+  let pendentes=dados.mudancas.filter(m=>!m.confirmadaEm)
+    .sort((a,b)=>(a.data+a.hora).localeCompare(b.data+b.hora));
+  $('avisosMudanca').innerHTML=pendentes.map(m=>
+    '<div class="avisoMudanca">🚚 <b>Mudança - Casa '+m.casa+'</b>'
+    +(nomeMorador(m.casa)?' - '+esc(nomeMorador(m.casa)):'')
+    +'<br>'+esc(m.tipo)+' - '+dataBR(m.data)+' às '+esc(m.hora)
+    +(m.obs?'<br>'+esc(m.obs):'')
+    +(usuario&&usuario.tipo==='funcionario'
+      ?'<button class="verde" onclick="confirmarMudanca(\''+m.id+'\')">Confirmar mudança</button>'
+      :'<br><small>Aguardando confirmação do funcionário</small>')
+    +'</div>').join('');
+  $('listaMudancas').innerHTML=dados.mudancas.slice()
+    .sort((a,b)=>(b.data+b.hora).localeCompare(a.data+a.hora)).map(m=>
+    '<div class="cartao"><b>Casa '+m.casa+'</b> - '+esc(m.tipo)
+    +'<br>'+dataBR(m.data)+' às '+esc(m.hora)+(m.obs?' - '+esc(m.obs):'')
+    +'<br>'+(m.confirmadaEm
+      ?'✅ Confirmada por '+esc(m.confirmadaPor)+' em '+new Date(m.confirmadaEm).toLocaleString('pt-BR')
+      :'⏳ Aguardando confirmação')
+    +'</div>').join('')||'<div class="cartao">Nenhuma mudança cadastrada.</div>';
+}
+
+/* PRESTADORES */
+function lerFoto(input){
+  let arquivo=input.files[0];
+  if(!arquivo)return;
+  let leitor=new FileReader();
+  leitor.onload=()=>{
+    let img=new Image();
+    img.onload=()=>{
+      let max=900;
+      let escala=Math.min(1,max/Math.max(img.width,img.height));
+      let canvas=document.createElement('canvas');
+      canvas.width=Math.round(img.width*escala);
+      canvas.height=Math.round(img.height*escala);
+      canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
+      fotoAtual=canvas.toDataURL('image/jpeg',0.72);
+      $('fotoPreview').src=fotoAtual;
+      $('fotoPreview').style.display='block';
+    };
+    img.src=leitor.result;
+  };
+  leitor.readAsDataURL(arquivo);
+}
+async function addPrestador(){
+  let casa=Number($('pCasa').value);
+  if(!$('pNome').value.trim()){alert('Informe o nome do prestador.');return}
+  if(!$('pEmpresa').value.trim()){alert('Informe a empresa.');return}
+  if(!casa||casa<1||casa>168){alert('Informe a casa do serviço, de 1 a 168.');return}
+  if(!fotoAtual&&!confirm('Registrar sem a foto do documento?'))return;
+  let p={id:novoId(),nome:$('pNome').value.trim(),empresa:$('pEmpresa').value.trim(),
+    casa:casa,obs:$('pObs').value.trim(),foto:fotoAtual,
+    entrada:$('pEntrada').value?new Date($('pEntrada').value).toISOString():new Date().toISOString(),
+    saida:'',registradoPor:usuario.nome,atualizadoEm:Date.now()};
+  try{
+    await setDoc(doc(db,'prestadores',p.id),p);
+  }catch(e){
+    alert('Não consegui salvar na nuvem. Confira a internet e tente de novo.');
+    return;
+  }
+  $('pNome').value='';$('pEmpresa').value='';$('pCasa').value='';$('pObs').value='';
+  $('pFoto').value='';$('pEntrada').value='';fotoAtual='';
+  $('fotoPreview').style.display='none';
+  alert('Entrada registrada!');
+}
+async function registrarSaida(id){
+  let p=prestadores.find(x=>x.id===id);if(!p)return;
+  if(!confirm('Registrar a saída de '+p.nome+' agora?'))return;
+  p.saida=new Date().toISOString();
+  p.atualizadoEm=Date.now();
+  try{await setDoc(doc(db,'prestadores',p.id),p)}
+  catch(e){alert('Não consegui salvar na nuvem. Confira a internet.')}
+}
+function cartaoPrestador(p){
+  return '<div class="cartao"><b>'+esc(p.nome)+'</b> - '+esc(p.empresa)
+    +'<br>Casa '+p.casa+(nomeMorador(p.casa)?' - '+esc(nomeMorador(p.casa)):'')
+    +(p.obs?'<br>'+esc(p.obs):'')
+    +'<br>Entrada '+new Date(p.entrada).toLocaleString('pt-BR')
+    +(p.saida?'<br>Saída '+new Date(p.saida).toLocaleString('pt-BR')
+      :'<br><button class="verde" onclick="registrarSaida(\''+p.id+'\')">Registrar saída</button>')
+    +(p.foto?'<img class="fotoDoc" src="'+p.foto+'" onclick="window.open(this.src)">':'')
+    +'</div>';
+}
+function mostrarPrestadores(){
+  let dentro=prestadores.filter(p=>!p.saida);
+  let sairam=prestadores.filter(p=>p.saida);
+  $('tituloDentro').textContent='Dentro do condomínio agora ('+dentro.length+')';
+  $('listaDentro').innerHTML=dentro.map(cartaoPrestador).join('')
+    ||'<div class="cartao">Nenhum prestador dentro agora.</div>';
+  $('listaSairam').innerHTML=sairam.map(cartaoPrestador).join('')
+    ||'<div class="cartao">Nenhum ainda</div>';
 }
 
 /* PONTO */
@@ -248,11 +532,11 @@ function baterPonto(acao){
   if(usuario.tipo!=='funcionario'){alert('O ponto é só dos funcionários. Entre com o PIN do zelador ou da auxiliar de serviços gerais.');return}
   let agora=new Date().toISOString(),j=minhaJornada();
   if(acao==='iniciar'){
-    dados.jornadas.push({id:novoId(),funcionarioId:usuario.id,nome:usuario.nome,inicio:agora,fim:'',almocoInicio:'',almocoFim:''});
+    dados.jornadas.push({id:novoId(),funcionarioId:usuario.id,nome:usuario.nome,inicio:agora,fim:'',almocoInicio:'',almocoFim:'',atualizadoEm:Date.now()});
   }else if(!j){return}
-  else if(acao==='almoco'){j.almocoInicio=agora}
-  else if(acao==='voltar'){j.almocoFim=agora}
-  else if(acao==='encerrar'){j.fim=agora}
+  else if(acao==='almoco'){j.almocoInicio=agora;j.atualizadoEm=Date.now()}
+  else if(acao==='voltar'){j.almocoFim=agora;j.atualizadoEm=Date.now()}
+  else if(acao==='encerrar'){j.fim=agora;j.atualizadoEm=Date.now()}
   salvar();
 }
 function minutos(a,b){return Math.max(0,Math.round((new Date(b)-new Date(a))/60000))}
@@ -303,7 +587,7 @@ function addEncomenda(){
   let e={id:novoId(),casa:casa,origem:$('eOrigem').value,
     qtd:Number($('eQtd').value)||1,obs:$('eObs').value.trim(),
     chegada:new Date().toISOString(),recebidoPor:usuario.nome,
-    entrega:'',retiradoPor:'',entreguePor:'',avisado:false};
+    entrega:'',retiradoPor:'',entreguePor:'',avisado:false,atualizadoEm:Date.now()};
   dados.encomendas.push(e);
   $('eCasa').value='';$('eMorador').value='';$('eObs').value='';$('eQtd').value=1;
   salvar();
@@ -321,14 +605,14 @@ function avisarWhats(id){
   let nome=nomeMorador(e.casa);
   let texto='Olá'+(nome?', '+nome:'')+'! 📦 Chegou uma encomenda pra você aqui na portaria do Portal dos Ventos: '
     +e.qtd+'x '+e.origem+(e.obs?' ('+e.obs+')':'')+'.\n\nPor favor, retirar na portaria. Obrigado!';
-  e.avisado=true;salvar();
+  e.avisado=true;e.atualizadoEm=Date.now();salvar();
   window.open('https://wa.me/'+tel+'?text='+encodeURIComponent(texto),'_blank');
 }
 function entregar(id){
   let e=dados.encomendas.find(x=>x.id===id);if(!e)return;
   let quem=prompt('Quem retirou? (nome)',nomeMorador(e.casa));
   if(quem===null)return;
-  e.entrega=new Date().toISOString();e.retiradoPor=quem;e.entreguePor=usuario.nome;
+  e.entrega=new Date().toISOString();e.retiradoPor=quem;e.entreguePor=usuario.nome;e.atualizadoEm=Date.now();
   salvar();
 }
 function mostrarEncomendas(){
@@ -382,14 +666,14 @@ function addMulta(){
   if(!$('mMotivo').value.trim()){alert('Descreva o motivo.');return}
   dados.multas.push({id:novoId(),casa:casa,valor:Number($('mValor').value)||0,
     data:$('mData').value||new Date().toISOString().slice(0,10),
-    artigo:$('mArtigo').value.trim(),motivo:$('mMotivo').value.trim(),situacao:'Pendente'});
+    artigo:$('mArtigo').value.trim(),motivo:$('mMotivo').value.trim(),situacao:'Pendente',atualizadoEm:Date.now()});
   $('mCasa').value='';$('mValor').value='';$('mArtigo').value='';$('mMotivo').value='';
   salvar();alert('Multa registrada!');
 }
 function situacaoMulta(id){
   if(!ehSindico())return;
   let m=dados.multas.find(x=>x.id===id);if(!m)return;
-  m.situacao=m.situacao==='Pendente'?'Paga':'Pendente';salvar();
+  m.situacao=m.situacao==='Pendente'?'Paga':'Pendente';m.atualizadoEm=Date.now();salvar();
 }
 function mostrarMultas(){
   $('listaMultas').innerHTML=dados.multas.slice().reverse().map(m=>
@@ -467,9 +751,19 @@ function trocarSenhaSindico(){
   dados.senhaSindico=s;$('novaSenhaSindico').value='';salvar();alert('Senha do síndico trocada!');
 }
 
-function mostrar(){mostrarPonto();mostrarEncomendas();mostrarCasas();mostrarMultas();mostrarSindico()}
-montarLogin();mostrar();
+function mostrar(){mostrarMudancas();mostrarPonto();mostrarEncomendas();mostrarCasas();mostrarPrestadores();mostrarMultas();mostrarSindico()}
+
+window.aba=aba;window.entrar=entrar;window.sair=sair;window.baterPonto=baterPonto;
+window.mostrarMorador=mostrarMorador;window.addEncomenda=addEncomenda;
+window.avisarWhats=avisarWhats;window.entregar=entregar;window.mostrarCasas=mostrarCasas;
+window.salvarMorador=salvarMorador;window.addMulta=addMulta;window.situacaoMulta=situacaoMulta;
+window.pdfMulta=pdfMulta;window.folhaPonto=folhaPonto;window.pdfFolha=pdfFolha;
+window.addFuncionario=addFuncionario;window.trocarPin=trocarPin;window.trocarSenhaSindico=trocarSenhaSindico;
+window.addMudanca=addMudanca;window.confirmarMudanca=confirmarMudanca;
+window.lerFoto=lerFoto;window.addPrestador=addPrestador;window.registrarSaida=registrarSaida;
+
+montarLogin();mostrar();conectar();
 </script>
 </body>
 </html>
-<!-- Portal dos Ventos - Versao 3 -->
+<!-- Portal dos Ventos - Versao 5 -->
