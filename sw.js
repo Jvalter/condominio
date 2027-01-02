@@ -1,4 +1,4 @@
-const CACHE = 'portal-ventos-v115';
+const CACHE = 'portal-ventos-v1161';
 
 self.addEventListener('install', (e) => {
   self.skipWaiting();
