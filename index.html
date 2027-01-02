@@ -39,6 +39,7 @@ button.amarelo{background:#f5b700;color:#333}
 button.verde{background:#1e9e4a}
 button.vermelho{background:#c0392b}
 button.laranja{background:#e67e22}
+button:disabled{opacity:.6}
 .aba{display:none}.aba.ativa{display:block}
 .secaoSindico{display:none}
 .secaoSindico.ativa{display:block}
@@ -80,18 +81,10 @@ summary{font-weight:bold;color:#0a5480;padding:8px 0}
   <img src="logo.png" alt="Portal dos Ventos">
   <p>Sistema de Gestão do Condomínio</p>
   <label>Quem está entrando?</label>
-  <select id="quemEntra" onchange="trocarModoLogin()"></select>
-  <div id="loginFuncionario">
-   <label>PIN de 4 dígitos</label>
-   <input id="pin" type="password" inputmode="numeric" maxlength="4">
-  </div>
-  <div id="loginSindico" style="display:none">
-   <label>E-mail do síndico</label>
-   <input id="emailSindico" type="email" autocomplete="username">
-   <label>Senha</label>
-   <input id="senhaSindicoLogin" type="password" autocomplete="current-password">
-  </div>
-  <button onclick="entrar()">Entrar</button>
+  <select id="quemEntra"></select>
+  <label id="rotuloPin">PIN de 4 dígitos</label>
+  <input id="pin" type="password" inputmode="numeric" maxlength="8">
+  <button id="btnEntrar" onclick="entrar()">Entrar</button>
   <div id="erroLogin"></div>
   <small style="color:#999">Versão 11.1</small>
  </div>
@@ -122,7 +115,7 @@ summary{font-weight:bold;color:#0a5480;padding:8px 0}
 <button onclick="irParaSindico('menuMudancas')">🚚 Cadastro de mudanças</button>
 <button onclick="irParaSindico('menuFolha')">📋 Folha de ponto</button>
 <button onclick="irParaSindico('menuFuncionarios')">👥 Cadastrar e editar funcionários</button>
-<button onclick="irParaSindico('menuSenha')">🔑 Nome do síndico</button>
+<button onclick="irParaSindico('menuSenha')">🔑 Senha do síndico</button>
 </div>
 </div>
 
@@ -265,32 +258,20 @@ summary{font-weight:bold;color:#0a5480;padding:8px 0}
 <h2>👥 Cadastrar e editar funcionários</h2>
 <div id="listaFuncionarios"></div>
 <h2 style="margin-top:18px">Novo funcionário</h2>
-<label>Nome completo</label>
+<label>Nome</label>
 <input id="novoNome">
-<label>CPF</label>
-<input id="novoCpf" inputmode="numeric" placeholder="Somente números">
 <label>Telefone de contato</label>
 <input id="novoTelefone" type="tel" placeholder="Ex.: 44 99999-9999">
-<label>Cargo</label>
-<select id="novoCargo">
-<option>Zelador</option>
-<option>Auxiliar de Serviços Gerais</option>
-<option>Porteiro</option>
-<option>Outro</option>
-</select>
-<label>Data de admissão</label>
-<input id="novoAdmissao" type="date">
 <label>PIN (4 dígitos)</label>
 <input id="novoPin" inputmode="numeric" maxlength="4">
 <button class="sec" onclick="addFuncionario()">Adicionar funcionário</button>
 </section>
 
 <section class="secaoSindico" id="menuSenha">
-<h2>🔑 Nome do síndico</h2>
-<label>Nome do síndico</label>
-<input id="nomeSindico" placeholder="Ex.: Maria Silva">
-<button onclick="salvarNomeSindico()">Salvar nome</button>
-<p style="color:#666;font-size:14px">A senha do síndico agora é a do Firebase Authentication, trocada pelo console do Firebase.</p>
+<h2>🔑 Senha do síndico</h2>
+<label>Nova senha</label>
+<input id="novaSenhaSindico" type="password">
+<button class="sec" onclick="trocarSenhaSindico()">Salvar nova senha</button>
 </section>
 
 </div>
@@ -298,14 +279,12 @@ summary{font-weight:bold;color:#0a5480;padding:8px 0}
 <div id="impressao"></div>
 
 <script type="module">
-/* ============================================================
-   MÓDULO 1 - CONFIGURAÇÃO E INICIALIZAÇÃO DO FIREBASE
-   ============================================================ */
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
-import { getAuth, signInAnonymously, signInWithEmailAndPassword, signOut }
-  from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
-import { getFirestore, doc, getDoc, setDoc, addDoc, deleteDoc, onSnapshot, collection }
+import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+import { getFirestore, doc, getDoc, setDoc, deleteDoc, onSnapshot, collection }
   from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+import { getFunctions, httpsCallable }
+  from "https://www.gstatic.com/firebasejs/13.5.1/firebase-functions.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBk90ySBCK9isCd2TEJCupM8WdluI47hgM",
@@ -318,12 +297,15 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
+const funcoes = getFunctions(app, "southamerica-east1");
+const chamarListarUsuarios = httpsCallable(funcoes, "listarUsuarios");
+const chamarValidarPin = httpsCallable(funcoes, "validarPin");
 const refDoc = doc(db, 'condominio', 'dados');
 let pronto = false;
 let timerNuvem = null;
 let prestadores = [];
 let fotoAtual = '';
-let usuario = null;
+let usuariosLogin = null;
 
 const $=id=>document.getElementById(id);
 const esc=t=>String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
@@ -335,14 +317,13 @@ function mesLocal(d){
 }
 function padrao(){
   let casas={}; for(let i=1;i<=168;i++) casas[i]={nome:'',telefone:''};
-  return {nomeSindico:'',
-    funcionarios:[{id:'f1',uid:'',nome:'Zelador',cpf:'',pin:'1111',telefone:'',cargo:'Zelador',dataAdmissao:'',situacao:'ativo'},
-                  {id:'f2',uid:'',nome:'Auxiliar de Serviços Gerais',cpf:'',pin:'2222',telefone:'',cargo:'Auxiliar de Serviços Gerais',dataAdmissao:'',situacao:'ativo'}],
+  return {senhaSindico:'1234',
+    funcionarios:[{id:'f1',nome:'Zelador',pin:'1111',telefone:''},{id:'f2',nome:'Auxiliar de Serviços Gerais',pin:'2222',telefone:''}],
     casas:casas,jornadas:[],encomendas:[],multas:[],mudancas:[],excluidos:[],atualizadoEm:0};
 }
 function arrumar(d){
   d=d||padrao();
-  if(!d.nomeSindico)d.nomeSindico='';
+  if(!d.senhaSindico)d.senhaSindico='1234';
   if(!Array.isArray(d.funcionarios)||!d.funcionarios.length)d.funcionarios=padrao().funcionarios;
   if(!d.casas)d.casas={};
   if(!Array.isArray(d.jornadas))d.jornadas=[];
@@ -353,12 +334,7 @@ function arrumar(d){
   if(!d.atualizadoEm)d.atualizadoEm=0;
   d.funcionarios.forEach(f=>{
     if(f.nome==='Faxineira')f.nome='Auxiliar de Serviços Gerais';
-    if(!f.uid)f.uid='';
-    if(!f.cpf)f.cpf='';
     if(!f.telefone)f.telefone='';
-    if(!f.cargo)f.cargo='';
-    if(!f.dataAdmissao)f.dataAdmissao='';
-    if(!f.situacao)f.situacao='ativo';
   });
   for(let i=1;i<=168;i++){
     if(typeof d.casas[i]==='string') d.casas[i]={nome:d.casas[i],telefone:''};
@@ -369,8 +345,9 @@ function arrumar(d){
 let dados;
 try{dados=arrumar(JSON.parse(localStorage.getItem('portalVentos')))}catch(e){dados=arrumar(null)}
 localStorage.setItem('portalVentos',JSON.stringify(dados));
+let usuario=null;
 
-/* SINCRONIZAÇÃO (temporária, até sair do documento único) */
+/* SINCRONIZACAO */
 function juntarListas(a,b,excluidos){
   let mapa={};
   a.concat(b).forEach(item=>{
@@ -392,7 +369,7 @@ function juntar(local,nuvem){
       :maisNovo.casas[i];
   }
   return arrumar({
-    nomeSindico:maisNovo.nomeSindico||local.nomeSindico||nuvem.nomeSindico,
+    senhaSindico:maisNovo.senhaSindico,
     funcionarios:maisNovo.funcionarios.filter(f=>!excluidos[f.id]),
     casas:casas,
     jornadas:juntarListas(local.jornadas,nuvem.jornadas,excluidos),
@@ -416,12 +393,10 @@ function salvarNaNuvem(){
     }
   },800);
 }
-let escutando=false;
 async function conectar(){
   try{
-    if(!auth.currentUser) await signInAnonymously(auth);
-    if(escutando)return;
-    escutando=true;
+    await signInAnonymously(auth);
+    carregarUsuariosLogin();
     let foto=await getDoc(refDoc);
     pronto=true;
     if(foto.exists()&&foto.data().dados){
@@ -461,232 +436,9 @@ function salvar(){
 function novoId(){return Date.now()+'-'+Math.random().toString(36).slice(2)}
 function nomeMorador(casa){return (dados.casas[casa]&&dados.casas[casa].nome)||''}
 function telMorador(casa){return (dados.casas[casa]&&dados.casas[casa].telefone)||''}
-
-/* ============================================================
-   MÓDULO 2 - CONTROLE DE AUTENTICAÇÃO
-   Síndico: Firebase Authentication (e-mail e senha)
-   Funcionário: PIN na tela
-   TODO Blaze: validar o PIN na Cloud Function e entrar com
-   token personalizado ligado ao UID individual.
-   ============================================================ */
-function montarLogin(){
-  let atual=$('quemEntra').value;
-  $('quemEntra').innerHTML=dados.funcionarios
-    .filter(f=>f.situacao!=='inativo')
-    .map(f=>'<option value="'+f.id+'">'+esc(f.nome)+'</option>').join('')
-    +'<option value="sindico">Síndico'+(dados.nomeSindico?' - '+esc(dados.nomeSindico):'')+'</option>';
-  if(atual)$('quemEntra').value=atual;
-  trocarModoLogin();
-}
-function trocarModoLogin(){
-  let sindico=$('quemEntra').value==='sindico';
-  $('loginSindico').style.display=sindico?'block':'none';
-  $('loginFuncionario').style.display=sindico?'none':'block';
-}
-async function entrar(){
-  let quem=$('quemEntra').value;
-  $('erroLogin').textContent='';
-  if(quem==='sindico'){
-    let email=$('emailSindico').value.trim();
-    let senha=$('senhaSindicoLogin').value;
-    if(!email||!senha){$('erroLogin').textContent='Informe e-mail e senha.';return}
-    try{
-      let cred=await signInWithEmailAndPassword(auth,email,senha);
-      let perfil=await identificarUsuario(cred.user.uid);
-      if(!perfil||perfil.perfil!=='sindico'||perfil.ativo!==true){
-        await signOut(auth);
-        await signInAnonymously(auth);
-        $('erroLogin').textContent='Este usuário não é o síndico cadastrado.';
-        return;
-      }
-      usuario={tipo:'sindico',uid:cred.user.uid,nome:perfil.nome||dados.nomeSindico||'Síndico'};
-      dados.nomeSindico=usuario.nome;
-    }catch(e){
-      $('erroLogin').textContent='E-mail ou senha incorretos.';
-      return;
-    }
-    $('senhaSindicoLogin').value='';
-  }else{
-    let f=dados.funcionarios.find(x=>x.id===quem);
-    if(!f||$('pin').value.trim()!==f.pin){$('erroLogin').textContent='PIN incorreto.';return}
-    if(f.situacao==='inativo'){$('erroLogin').textContent='Funcionário inativo. Fale com o síndico.';return}
-    if(auth.currentUser&&!auth.currentUser.isAnonymous){
-      await signOut(auth);
-      await signInAnonymously(auth);
-    }
-    usuario={tipo:'funcionario',id:f.id,uid:f.uid||'',nome:f.nome};
-    $('pin').value='';
-  }
-  abrirSessao();
-}
-
-/* ============================================================
-   MÓDULO 3 - IDENTIFICAÇÃO DO USUÁRIO CONECTADO
-   ============================================================ */
-async function identificarUsuario(uid){
-  try{
-    let docPerfil=await getDoc(doc(db,'usuarios',uid));
-    return docPerfil.exists()?docPerfil.data():null;
-  }catch(e){return null}
-}
-
-/* ============================================================
-   MÓDULO 4 - CONTROLE DE PERMISSÕES
-   ============================================================ */
 function ehSindico(){return usuario&&usuario.tipo==='sindico'}
-function ehFuncionario(){return usuario&&usuario.tipo==='funcionario'}
 
-/* ============================================================
-   MÓDULO 5 - CADASTRO DE FUNCIONÁRIOS
-   ============================================================ */
-function cpfValido(cpf){
-  cpf=String(cpf||'').replace(/\D/g,'');
-  if(cpf.length!==11||/^(\d)\1+$/.test(cpf))return false;
-  for(let t=9;t<11;t++){
-    let soma=0;
-    for(let i=0;i<t;i++)soma+=Number(cpf[i])*(t+1-i);
-    let digito=(soma*10)%11;
-    if(digito===10)digito=0;
-    if(digito!==Number(cpf[t]))return false;
-  }
-  return true;
-}
-function cpfMascarado(cpf){
-  cpf=String(cpf||'').replace(/\D/g,'');
-  if(cpf.length!==11)return cpf||'Não informado';
-  return '***.'+cpf.slice(3,6)+'.'+cpf.slice(6,9)+'-**';
-}
-function addFuncionario(){
-  if(!ehSindico())return;
-  let nome=$('novoNome').value.trim();
-  let cpf=$('novoCpf').value.replace(/\D/g,'');
-  let pin=$('novoPin').value.trim();
-  if(!nome){alert('Informe o nome completo.');return}
-  if(cpf&&!cpfValido(cpf)){alert('CPF inválido, confira os números.');return}
-  if(pin.length!==4){alert('Informe um PIN de 4 dígitos.');return}
-  let f={id:novoId(),uid:'',nome:nome,cpf:cpf,
-    telefone:$('novoTelefone').value.trim(),
-    cargo:$('novoCargo').value,
-    dataAdmissao:$('novoAdmissao').value,
-    pin:pin,situacao:'ativo'};
-  dados.funcionarios.push(f);
-  $('novoNome').value='';$('novoCpf').value='';$('novoTelefone').value='';
-  $('novoAdmissao').value='';$('novoPin').value='';
-  salvar();montarLogin();
-  registrarAuditoria('funcionario.criar',f.id,nome);
-  alert('Funcionário cadastrado como ativo!');
-}
-function editarFuncionario(id,campo,valor){
-  if(!ehSindico())return;
-  let f=dados.funcionarios.find(x=>x.id===id);if(!f)return;
-  valor=valor.trim();
-  if(campo==='nome'&&!valor){alert('O nome não pode ficar vazio.');mostrarSindico();return}
-  if(campo==='cpf'){
-    valor=valor.replace(/\D/g,'');
-    if(valor&&!cpfValido(valor)){alert('CPF inválido, confira os números.');mostrarSindico();return}
-  }
-  if(campo==='pin'&&valor.length!==4){alert('O PIN precisa ter 4 dígitos.');mostrarSindico();return}
-  f[campo]=valor;
-  salvar();montarLogin();
-  registrarAuditoria('funcionario.editar',id,campo);
-}
-function alternarSituacaoFuncionario(id){
-  if(!ehSindico())return;
-  let f=dados.funcionarios.find(x=>x.id===id);if(!f)return;
-  let nova=f.situacao==='inativo'?'ativo':'inativo';
-  if(!confirm((nova==='inativo'?'Inativar ':'Reativar ')+f.nome+'? '
-    +(nova==='inativo'?'Ele não entra mais no sistema, mas o histórico de ponto fica guardado.':'')))return;
-  f.situacao=nova;
-  salvar();montarLogin();
-  registrarAuditoria('funcionario.'+nova,id,f.nome);
-}
-function excluirFuncionario(id){
-  if(!ehSindico())return;
-  if(dados.funcionarios.length<=1){alert('Precisa ficar pelo menos um funcionário cadastrado.');return}
-  let f=dados.funcionarios.find(x=>x.id===id);if(!f)return;
-  if(!confirm('Excluir o funcionário '+f.nome+'? Prefira inativar, pra manter o cadastro. O ponto já registrado continua guardado.'))return;
-  dados.excluidos.push(id);
-  dados.funcionarios=dados.funcionarios.filter(x=>x.id!==id);
-  salvar();montarLogin();
-  registrarAuditoria('funcionario.excluir',id,f.nome);
-}
-
-/* ============================================================
-   MÓDULO 6 - CONTROLE DE SESSÃO
-   ============================================================ */
-function abrirSessao(){
-  $('erroLogin').textContent='';
-  $('telaLogin').style.display='none';
-  $('quemLogado').textContent='Olá, '+usuario.nome;
-  $('navFuncionario').style.display=ehSindico()?'none':'grid';
-  $('barraMenu').style.display=ehSindico()?'block':'none';
-  $('menuCascata').style.display='none';
-  aba('ponto');mostrar();
-}
-function sair(){
-  usuario=null;
-  $('telaLogin').style.display='flex';
-  $('menuCascata').style.display='none';
-  montarLogin();
-}
-let timerTrava=null;
-document.addEventListener('visibilitychange',()=>{
-  if(document.hidden) timerTrava=setTimeout(()=>{if(usuario)sair()},5*60000);
-  else clearTimeout(timerTrava);
-});
-function abrirMenu(){
-  let m=$('menuCascata');
-  m.style.display=m.style.display==='block'?'none':'block';
-}
-function irPara(nome){
-  $('menuCascata').style.display='none';
-  aba(nome);
-}
-function irParaSindico(secao){
-  $('menuCascata').style.display='none';
-  aba('sindico');
-  document.querySelectorAll('.secaoSindico').forEach(e=>e.classList.remove('ativa'));
-  $(secao).classList.add('ativa');
-  window.scrollTo(0,0);
-}
-function aba(nome){
-  if((nome==='multas'||nome==='sindico')&&!ehSindico()){alert('Essa área é só do síndico.');return}
-  document.querySelectorAll('.aba').forEach(e=>e.classList.remove('ativa'));
-  $(nome).classList.add('ativa');
-  document.querySelectorAll('#navFuncionario button').forEach(e=>e.classList.remove('ativo'));
-  let mapa={ponto:'btnPonto',encomendas:'btnEncomendas',casas:'btnCasas',prestadores:'btnPrestadores'};
-  if(mapa[nome])$(mapa[nome]).classList.add('ativo');
-  if(nome==='prestadores'&&!$('pEntrada').value){
-    let agora=new Date();
-    agora.setMinutes(agora.getMinutes()-agora.getTimezoneOffset());
-    $('pEntrada').value=agora.toISOString().slice(0,16);
-  }
-  window.scrollTo(0,0);
-}
-
-/* ============================================================
-   MÓDULO 7 - REGISTRO DE AUDITORIA
-   Só grava com perfil identificado (síndico por enquanto).
-   A coleção não permite editar nem excluir pelas regras.
-   ============================================================ */
-async function registrarAuditoria(acao,registroId,detalhe){
-  if(!usuario||!usuario.uid)return;
-  try{
-    await addDoc(collection(db,'auditoria'),{
-      acao:acao,
-      registroId:registroId||'',
-      detalhe:detalhe||'',
-      autorUid:usuario.uid,
-      autorNome:usuario.nome,
-      autorPerfil:usuario.tipo,
-      criadoEm:new Date().toISOString()
-    });
-  }catch(e){}
-}
-
-/* EDITAR E EXCLUIR registros administrativos - só síndico.
-   Marcação de ponto NÃO entra aqui: original não se edita
-   nem se exclui, só tratamento separado. */
+/* EDITAR E EXCLUIR - só síndico */
 function botoesAdmin(tipo,id){
   if(!ehSindico())return '';
   return '<br><button class="laranja" onclick="editarItem(\''+tipo+'\',\''+id+'\')">✎ Editar</button>'
@@ -742,18 +494,15 @@ function editarItem(tipo,id){
   }
   item.atualizadoEm=Date.now();
   salvar();
-  registrarAuditoria(tipo+'.editar',id,'');
   alert('Alteração salva!');
 }
 function excluirItem(tipo,id){
   if(!ehSindico())return;
-  if(tipo==='jornadas'){alert('Marcação de ponto original não pode ser excluída. Use o tratamento de ponto.');return}
-  let nomes={encomendas:'esta encomenda',multas:'esta multa',mudancas:'esta mudança'};
+  let nomes={encomendas:'esta encomenda',multas:'esta multa',mudancas:'esta mudança',jornadas:'esta jornada'};
   if(!confirm('Excluir '+(nomes[tipo]||'este registro')+'? Não tem como desfazer.'))return;
   dados.excluidos.push(id);
   dados[tipo]=dados[tipo].filter(x=>x.id!==id);
   salvar();
-  registrarAuditoria(tipo+'.excluir',id,'');
 }
 async function editarPrestador(id){
   if(!ehSindico())return;
@@ -765,18 +514,116 @@ async function editarPrestador(id){
   if(!nome||!empresa){alert('Nome e empresa não podem ficar vazios.');return}
   p.nome=nome;p.empresa=empresa;p.casa=casa;p.obs=obs;
   p.atualizadoEm=Date.now();
-  try{await setDoc(doc(db,'prestadores',p.id),p);registrarAuditoria('prestadores.editar',id,'');alert('Alteração salva!')}
+  try{await setDoc(doc(db,'prestadores',p.id),p);alert('Alteração salva!')}
   catch(e){alert('Não consegui salvar na nuvem. Confira a internet.')}
 }
 async function excluirPrestador(id){
   if(!ehSindico())return;
   let p=prestadores.find(x=>x.id===id);if(!p)return;
   if(!confirm('Excluir o registro de '+p.nome+'? Não tem como desfazer.'))return;
-  try{await deleteDoc(doc(db,'prestadores',id));registrarAuditoria('prestadores.excluir',id,p.nome)}
+  try{await deleteDoc(doc(db,'prestadores',id))}
   catch(e){alert('Não consegui excluir na nuvem. Confira a internet.')}
 }
+function excluirFuncionario(id){
+  if(!ehSindico())return;
+  if(dados.funcionarios.length<=1){alert('Precisa ficar pelo menos um funcionário cadastrado.');return}
+  let f=dados.funcionarios.find(x=>x.id===id);if(!f)return;
+  if(!confirm('Excluir o funcionário '+f.nome+'? O ponto já registrado dele continua guardado.'))return;
+  dados.excluidos.push(id);
+  dados.funcionarios=dados.funcionarios.filter(x=>x.id!==id);
+  salvar();montarLogin();
+}
 
-/* MUDANÇAS */
+/* LOGIN E MENU - PIN conferido no servidor */
+async function carregarUsuariosLogin(){
+  try{
+    let resposta=await chamarListarUsuarios();
+    if(resposta.data&&Array.isArray(resposta.data.funcionarios)){
+      usuariosLogin=resposta.data.funcionarios;
+      montarLogin();
+    }
+  }catch(e){}
+}
+function montarLogin(){
+  let atual=$('quemEntra').value;
+  let lista=usuariosLogin||dados.funcionarios;
+  $('quemEntra').innerHTML=lista.map(f=>'<option value="'+f.id+'">'+esc(f.nome)+'</option>').join('')
+    +'<option value="sindico">Síndico</option>';
+  if(atual)$('quemEntra').value=atual;
+  $('quemEntra').onchange=()=>{$('rotuloPin').textContent=$('quemEntra').value==='sindico'?'Senha do síndico':'PIN de 4 dígitos'};
+}
+async function entrar(){
+  let quem=$('quemEntra').value, pin=$('pin').value.trim();
+  if(!pin){$('erroLogin').textContent='Digite o PIN.';return}
+  let btn=$('btnEntrar');
+  btn.disabled=true;btn.textContent='Conferindo...';
+  $('erroLogin').textContent='';
+  try{
+    let resposta=await chamarValidarPin({quem:quem,pin:pin});
+    let r=resposta.data;
+    if(!r||!r.ok)throw new Error('PIN incorreto.');
+    usuario=r.tipo==='sindico'
+      ?{tipo:'sindico',nome:'Síndico'}
+      :{tipo:'funcionario',id:r.id,nome:r.nome};
+  }catch(e){
+    let msg=(e&&e.message)||'';
+    if(msg.indexOf('Muitas tentativas')>=0)$('erroLogin').textContent='Muitas tentativas erradas. Aguarde 10 minutos.';
+    else if(msg.indexOf('PIN incorreto')>=0)$('erroLogin').textContent=quem==='sindico'?'Senha incorreta.':'PIN incorreto.';
+    else $('erroLogin').textContent='Sem conexão pra conferir o PIN. Confira a internet e tente de novo.';
+    btn.disabled=false;btn.textContent='Entrar';
+    return;
+  }
+  btn.disabled=false;btn.textContent='Entrar';
+  $('pin').value='';$('erroLogin').textContent='';
+  $('telaLogin').style.display='none';
+  $('quemLogado').textContent='Olá, '+usuario.nome;
+  $('navFuncionario').style.display=ehSindico()?'none':'grid';
+  $('barraMenu').style.display=ehSindico()?'block':'none';
+  $('menuCascata').style.display='none';
+  aba('ponto');mostrar();
+}
+function sair(){
+  usuario=null;
+  $('telaLogin').style.display='flex';
+  $('menuCascata').style.display='none';
+  montarLogin();
+}
+let timerTrava=null;
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden) timerTrava=setTimeout(()=>{if(usuario)sair()},5*60000);
+  else clearTimeout(timerTrava);
+});
+function abrirMenu(){
+  let m=$('menuCascata');
+  m.style.display=m.style.display==='block'?'none':'block';
+}
+function irPara(nome){
+  $('menuCascata').style.display='none';
+  aba(nome);
+}
+function irParaSindico(secao){
+  $('menuCascata').style.display='none';
+  aba('sindico');
+  document.querySelectorAll('.secaoSindico').forEach(e=>e.classList.remove('ativa'));
+  $(secao).classList.add('ativa');
+  window.scrollTo(0,0);
+}
+function aba(nome){
+  if((nome==='multas'||nome==='sindico')&&!ehSindico()){alert('Essa área é só do síndico.');return}
+  document.querySelectorAll('.aba').forEach(e=>e.classList.remove('ativa'));
+  $(nome).classList.add('ativa');
+  document.querySelectorAll('#navFuncionario button').forEach(e=>e.classList.remove('ativo'));
+  let mapa={ponto:'btnPonto',encomendas:'btnEncomendas',casas:'btnCasas',prestadores:'btnPrestadores'};
+  if(mapa[nome])$(mapa[nome]).classList.add('ativo');
+  if(nome==='prestadores'&&!$('pEntrada').value){
+    let agora=new Date();
+    agora.setMinutes(agora.getMinutes()-agora.getTimezoneOffset());
+    $('pEntrada').value=agora.toISOString().slice(0,16);
+  }
+  window.scrollTo(0,0);
+}
+
+/* MUDANCAS */
 function mostrarMoradorAtual(){
   let casa=Number($('muCasa').value);
   let entrada=$('muTipo').value==='Entrada de morador';
@@ -820,7 +667,6 @@ function addMudanca(){
   $('muNovoNome').value='';$('muNovoTelefone').value='';
   $('muMoradorAtual').textContent='';
   salvar();
-  registrarAuditoria('mudancas.criar',m.id,'Casa '+casa);
   alert('Mudança cadastrada! O aviso já aparece pro zelador e pra auxiliar.');
 }
 function confirmarMudanca(id){
@@ -868,7 +714,7 @@ function mostrarMudancas(){
     +textoTrocaMorador(m)
     +'<br>'+esc(m.tipo)+' - '+dataBR(m.data)+' às '+esc(m.hora||'')
     +(m.obs?'<br>'+esc(m.obs):'')
-    +(ehFuncionario()
+    +(usuario&&usuario.tipo==='funcionario'
       ?'<button class="verde" onclick="confirmarMudanca(\''+m.id+'\')">Confirmar mudança</button>'
       :'<br><small>Aguardando confirmação do funcionário</small>')
     +'</div>').join('');
@@ -959,16 +805,16 @@ function mostrarPrestadores(){
 
 /* PONTO */
 function minhaJornada(){
-  if(!ehFuncionario())return null;
+  if(!usuario||usuario.tipo!=='funcionario')return null;
   let lista=dados.jornadas.filter(j=>j.funcionarioId===usuario.id);
   let j=lista[lista.length-1];return (j&&!j.fim)?j:null;
 }
 function baterPonto(acao){
-  if(!ehFuncionario()){alert('O ponto é só dos funcionários.');return}
+  if(!usuario||usuario.tipo!=='funcionario'){alert('O ponto é só dos funcionários. Entre com o PIN do zelador ou da auxiliar de serviços gerais.');return}
   let agora=new Date().toISOString(),j=minhaJornada();
   if(acao==='iniciar'){
     if(j){alert('Você já tem uma jornada em andamento.');return}
-    dados.jornadas.push({id:novoId(),funcionarioId:usuario.id,funcionarioUid:usuario.uid||'',nome:usuario.nome,inicio:agora,fim:'',almocoInicio:'',almocoFim:'',atualizadoEm:Date.now()});
+    dados.jornadas.push({id:novoId(),funcionarioId:usuario.id,nome:usuario.nome,inicio:agora,fim:'',almocoInicio:'',almocoFim:'',atualizadoEm:Date.now()});
   }else if(!j){return}
   else if(acao==='almoco'){j.almocoInicio=agora;j.atualizadoEm=Date.now()}
   else if(acao==='voltar'){j.almocoFim=agora;j.atualizadoEm=Date.now()}
@@ -982,34 +828,12 @@ function horasJornada(j){
   let almoco=j.almocoInicio?minutos(j.almocoInicio,j.almocoFim||fim):0;
   return {total:minutos(j.inicio,fim),almoco:almoco,trabalhadas:minutos(j.inicio,fim)-almoco};
 }
-function cartaoJornada(x,comNome){
-  let h=horasJornada(x);
-  return '<div class="cartao">'
-    +(comNome?'<b>'+esc(x.nome||'')+'</b><br>':'')
-    +'<b>'+new Date(x.inicio).toLocaleString('pt-BR')+'</b><br>'
-    +(x.almocoInicio?'Almoço '+new Date(x.almocoInicio).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})
-      +(x.almocoFim?' às '+new Date(x.almocoFim).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):' (em almoço)')+'<br>':'')
-    +(x.fim?'Fim '+new Date(x.fim).toLocaleString('pt-BR'):'Em andamento')
-    +'<br>Trabalhadas '+fmtMin(h.trabalhadas)+' | Almoço '+fmtMin(h.almoco)
-    +'</div>';
-}
 function mostrarPonto(){
   if(!usuario)return;
-  let hoje=new Date().toDateString();
-  if(ehSindico()){
-    $('statusPonto').innerHTML='<p>Você está como síndico. A folha de ponto do mês fica no <b>☰ Menu</b>.</p>';
-    $('botoesPonto').innerHTML='';
-    $('resumoPonto').innerHTML=dados.funcionarios.map(f=>{
-      let doDia=dados.jornadas.filter(x=>x.funcionarioId===f.id&&new Date(x.inicio).toDateString()===hoje);
-      let soma={total:0,almoco:0,trabalhadas:0};
-      doDia.forEach(x=>{let h=horasJornada(x);Object.keys(soma).forEach(k=>soma[k]+=h[k])});
-      let aberta=doDia.find(x=>!x.fim);
-      return '<div><small>'+esc(f.nome)+(aberta?' (em jornada)':'')+'</small><b>'+fmtMin(soma.trabalhadas)+'</b></div>';
-    }).join('')||'<div><small>Nenhum funcionário</small><b>-</b></div>';
-    let todas=dados.jornadas.slice().sort((a,b)=>b.inicio.localeCompare(a.inicio));
-    $('qtdJornadas').textContent='Ver registros de ponto ('+todas.length+')';
-    $('listaJornadas').innerHTML=todas.map(x=>cartaoJornada(x,true)).join('')
-      ||'<div class="cartao">Nenhum registro de ponto ainda.</div>';
+  if(usuario.tipo==='sindico'){
+    $('statusPonto').innerHTML='<p>Você está como síndico. A folha de ponto fica no <b>☰ Menu</b>.</p>';
+    $('botoesPonto').innerHTML='';$('resumoPonto').innerHTML='';$('listaJornadas').innerHTML='';
+    $('qtdJornadas').textContent='Jornadas registradas ('+dados.jornadas.length+')';
     return;
   }
   let j=minhaJornada();
@@ -1020,6 +844,7 @@ function mostrarPonto(){
     :emAlmoco?'<button onclick="baterPonto(\'voltar\')">Voltar do almoço</button>'
     :(j.almocoFim?'':'<button class="amarelo" onclick="baterPonto(\'almoco\')">Sair para o almoço</button>')
      +'<button class="sec" onclick="baterPonto(\'encerrar\')">Encerrar jornada</button>';
+  let hoje=new Date().toDateString();
   let doDia=dados.jornadas.filter(x=>x.funcionarioId===usuario.id&&new Date(x.inicio).toDateString()===hoje);
   let soma={total:0,almoco:0,trabalhadas:0};
   doDia.forEach(x=>{let h=horasJornada(x);Object.keys(soma).forEach(k=>soma[k]+=h[k])});
@@ -1028,8 +853,12 @@ function mostrarPonto(){
     +'<div><small>Horas trabalhadas</small><b>'+fmtMin(soma.trabalhadas)+'</b></div>';
   let minhas=dados.jornadas.filter(x=>x.funcionarioId===usuario.id);
   $('qtdJornadas').textContent='Ver minhas jornadas ('+minhas.length+')';
-  $('listaJornadas').innerHTML=minhas.slice().reverse().map(x=>cartaoJornada(x,false)).join('')
-    ||'<div class="cartao">Nenhuma ainda</div>';
+  $('listaJornadas').innerHTML=minhas.slice().reverse().map(x=>{
+    let h=horasJornada(x);
+    return '<div class="cartao"><b>'+new Date(x.inicio).toLocaleString('pt-BR')+'</b><br>'
+      +(x.fim?'Fim '+new Date(x.fim).toLocaleString('pt-BR'):'Em andamento')
+      +'<br>Trabalhadas '+fmtMin(h.trabalhadas)+' | Almoço '+fmtMin(h.almoco)+'</div>';
+  }).join('')||'<div class="cartao">Nenhuma ainda</div>';
 }
 
 /* ENCOMENDAS */
@@ -1121,20 +950,16 @@ function addMulta(){
   let casa=Number($('mCasa').value);
   if(!casa||casa<1||casa>168){alert('Informe a casa, de 1 a 168.');return}
   if(!$('mMotivo').value.trim()){alert('Descreva o motivo.');return}
-  let m={id:novoId(),casa:casa,valor:Number($('mValor').value)||0,
+  dados.multas.push({id:novoId(),casa:casa,valor:Number($('mValor').value)||0,
     data:$('mData').value||new Date().toISOString().slice(0,10),
-    artigo:$('mArtigo').value.trim(),motivo:$('mMotivo').value.trim(),situacao:'Pendente',atualizadoEm:Date.now()};
-  dados.multas.push(m);
+    artigo:$('mArtigo').value.trim(),motivo:$('mMotivo').value.trim(),situacao:'Pendente',atualizadoEm:Date.now()});
   $('mCasa').value='';$('mValor').value='';$('mArtigo').value='';$('mMotivo').value='';
-  salvar();
-  registrarAuditoria('multas.criar',m.id,'Casa '+casa);
-  alert('Multa registrada!');
+  salvar();alert('Multa registrada!');
 }
 function situacaoMulta(id){
   if(!ehSindico())return;
   let m=dados.multas.find(x=>x.id===id);if(!m)return;
   m.situacao=m.situacao==='Pendente'?'Paga':'Pendente';m.atualizadoEm=Date.now();salvar();
-  registrarAuditoria('multas.situacao',id,m.situacao);
 }
 function mostrarMultas(){
   $('listaMultas').innerHTML=dados.multas.slice().reverse().map(m=>
@@ -1156,33 +981,32 @@ function pdfMulta(id){
     +'<div class="linha"><b>Motivo:</b> '+esc(m.motivo)+'</div>'
     +'<div class="linha"><b>Valor da multa:</b> '+moeda(m.valor)+'</div>'
     +'<div class="linha">O morador poderá apresentar defesa à administração no prazo previsto no Regimento Interno.</div>'
-    +'<div class="assinatura">___________________________<br>'+(dados.nomeSindico?esc(dados.nomeSindico)+' - ':'')+'Síndico - Condomínio Portal dos Ventos</div>';
+    +'<div class="assinatura">___________________________<br>Síndico - Condomínio Portal dos Ventos</div>';
   window.print();
 }
 
-/* ÁREA DO SÍNDICO */
+/* SÍNDICO */
 function mostrarSindico(){
   let atual=$('fFuncionario').value;
   $('fFuncionario').innerHTML=dados.funcionarios.map(f=>'<option value="'+f.id+'">'+esc(f.nome)+'</option>').join('');
   if(atual)$('fFuncionario').value=atual;
   if(!$('fMes').value)$('fMes').value=mesLocal();
-  if(document.activeElement.id!=='nomeSindico')$('nomeSindico').value=dados.nomeSindico||'';
   $('listaFuncionarios').innerHTML=dados.funcionarios.map(f=>
     '<div class="cartao">'
-    +'<b>'+esc(f.nome)+'</b> - '+(f.situacao==='inativo'?'🔴 Inativo':'🟢 Ativo')
-    +'<br>CPF: '+cpfMascarado(f.cpf)
-    +(f.cargo?'<br>Cargo: '+esc(f.cargo):'')
-    +(f.dataAdmissao?'<br>Admissão: '+dataBR(f.dataAdmissao):'')
-    +'<label>Nome completo</label><input value="'+esc(f.nome)+'" onchange="editarFuncionario(\''+f.id+'\',\'nome\',this.value)">'
-    +'<label>CPF (somente números)</label><input inputmode="numeric" value="'+esc(f.cpf||'')+'" onchange="editarFuncionario(\''+f.id+'\',\'cpf\',this.value)">'
+    +'<label>Nome</label><input value="'+esc(f.nome)+'" onchange="editarFuncionario(\''+f.id+'\',\'nome\',this.value)">'
     +'<label>Telefone de contato</label><input type="tel" value="'+esc(f.telefone||'')+'" placeholder="Ex.: 44 99999-9999" onchange="editarFuncionario(\''+f.id+'\',\'telefone\',this.value)">'
-    +'<label>Cargo</label><input value="'+esc(f.cargo||'')+'" onchange="editarFuncionario(\''+f.id+'\',\'cargo\',this.value)">'
-    +'<label>Data de admissão</label><input type="date" value="'+esc(f.dataAdmissao||'')+'" onchange="editarFuncionario(\''+f.id+'\',\'dataAdmissao\',this.value)">'
     +'<label>PIN (4 dígitos)</label><input inputmode="numeric" maxlength="4" value="'+esc(f.pin)+'" onchange="editarFuncionario(\''+f.id+'\',\'pin\',this.value)">'
-    +'<br><button class="'+(f.situacao==='inativo'?'verde':'laranja')+'" onclick="alternarSituacaoFuncionario(\''+f.id+'\')">'
-    +(f.situacao==='inativo'?'Reativar funcionário':'Inativar funcionário')+'</button>'
-    +'<button class="vermelho" onclick="excluirFuncionario(\''+f.id+'\')">🗑 Excluir funcionário</button>'
+    +'<br><button class="vermelho" onclick="excluirFuncionario(\''+f.id+'\')">🗑 Excluir funcionário</button>'
     +'</div>').join('');
+}
+function editarFuncionario(id,campo,valor){
+  if(!ehSindico())return;
+  let f=dados.funcionarios.find(x=>x.id===id);if(!f)return;
+  valor=valor.trim();
+  if(campo==='nome'&&!valor){alert('O nome não pode ficar vazio.');mostrarSindico();return}
+  if(campo==='pin'&&valor.length!==4){alert('O PIN precisa ter 4 dígitos.');mostrarSindico();return}
+  f[campo]=valor;
+  salvar();montarLogin();
 }
 function folhaPonto(){
   let id=$('fFuncionario').value,mes=$('fMes').value;
@@ -1211,27 +1035,30 @@ function pdfFolha(){
   $('impressao').innerHTML='<h1>Condomínio Portal dos Ventos</h1><h2>Folha de Ponto - '+esc(f.nome)+' - '+$('fMes').value.split('-').reverse().join('/')+'</h2>'+window._folhaHTML;
   window.print();
 }
-function salvarNomeSindico(){
+function addFuncionario(){
   if(!ehSindico())return;
-  dados.nomeSindico=$('nomeSindico').value.trim();
-  usuario.nome=dados.nomeSindico||'Síndico';
-  $('quemLogado').textContent='Olá, '+usuario.nome;
+  let nome=$('novoNome').value.trim(),pin=$('novoPin').value.trim();
+  if(!nome||pin.length!==4){alert('Informe o nome e um PIN de 4 dígitos.');return}
+  dados.funcionarios.push({id:novoId(),nome:nome,pin:pin,telefone:$('novoTelefone').value.trim()});
+  $('novoNome').value='';$('novoPin').value='';$('novoTelefone').value='';
   salvar();montarLogin();
-  alert('Nome do síndico salvo!');
+}
+function trocarSenhaSindico(){
+  if(!ehSindico())return;
+  let s=$('novaSenhaSindico').value.trim();
+  if(s.length<4){alert('Use pelo menos 4 caracteres.');return}
+  dados.senhaSindico=s;$('novaSenhaSindico').value='';salvar();alert('Senha do síndico trocada!');
 }
 
 function mostrar(){mostrarMudancas();mostrarPonto();mostrarEncomendas();mostrarCasas();mostrarPrestadores();mostrarMultas();mostrarSindico()}
 
 window.aba=aba;window.entrar=entrar;window.sair=sair;window.baterPonto=baterPonto;
-window.trocarModoLogin=trocarModoLogin;
 window.abrirMenu=abrirMenu;window.irPara=irPara;window.irParaSindico=irParaSindico;
 window.mostrarMorador=mostrarMorador;window.addEncomenda=addEncomenda;
 window.avisarWhats=avisarWhats;window.entregar=entregar;window.mostrarCasas=mostrarCasas;
 window.salvarMorador=salvarMorador;window.addMulta=addMulta;window.situacaoMulta=situacaoMulta;
 window.pdfMulta=pdfMulta;window.folhaPonto=folhaPonto;window.pdfFolha=pdfFolha;
-window.addFuncionario=addFuncionario;window.editarFuncionario=editarFuncionario;
-window.alternarSituacaoFuncionario=alternarSituacaoFuncionario;
-window.salvarNomeSindico=salvarNomeSindico;
+window.addFuncionario=addFuncionario;window.editarFuncionario=editarFuncionario;window.trocarSenhaSindico=trocarSenhaSindico;
 window.addMudanca=addMudanca;window.confirmarMudanca=confirmarMudanca;window.mostrarMudancas=mostrarMudancas;
 window.mostrarMoradorAtual=mostrarMoradorAtual;
 window.lerFoto=lerFoto;window.addPrestador=addPrestador;window.registrarSaida=registrarSaida;
