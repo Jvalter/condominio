@@ -45,9 +45,13 @@ button:disabled{opacity:.6}
 .secaoSindico.ativa{display:block}
 .cartao{position:relative;background:#f7fafc;border:1px solid #dde8ef;border-left:6px solid #f5b700;border-radius:10px;padding:10px;margin:8px 0;font-size:14px;line-height:1.5}
 .cartao button{width:auto;padding:8px 14px;margin:6px 6px 0 0;font-size:13px}
-.cartao input{margin-top:6px}
+.cartao input,.cartao select{margin-top:6px}
 .cartao img.fotoDoc{width:110px;border-radius:8px;display:block;margin-top:6px}
 .cartao img.fotoDoc.grande{width:100%}
+.cartao.inativo{opacity:.65;border-left-color:#999}
+.situacao{font-weight:bold}
+.situacao.ativo{color:#1e9e4a}
+.situacao.inativo{color:#c0392b}
 .avisoMudanca{background:#fff6d6;border:2px solid #f5b700;border-radius:12px;padding:14px;margin:10px 0;font-size:16px;line-height:1.5}
 .avisoMudanca b{font-size:18px}
 #muMoradorAtual{font-size:14px;color:#0a5480;margin-top:6px}
@@ -81,12 +85,20 @@ summary{font-weight:bold;color:#0a5480;padding:8px 0}
   <img src="logo.png" alt="Portal dos Ventos">
   <p>Sistema de Gestão do Condomínio</p>
   <label>Quem está entrando?</label>
-  <select id="quemEntra"></select>
-  <label id="rotuloPin">PIN de 4 dígitos</label>
-  <input id="pin" type="password" inputmode="numeric" maxlength="8">
+  <select id="quemEntra" onchange="trocarModoLogin()"></select>
+  <div id="loginFuncionario">
+   <label>PIN de 4 dígitos</label>
+   <input id="pin" type="password" inputmode="numeric" maxlength="4">
+  </div>
+  <div id="loginSindico" style="display:none">
+   <label>E-mail do síndico</label>
+   <input id="emailSindico" type="email" autocomplete="username">
+   <label>Senha</label>
+   <input id="senhaSindicoLogin" type="password" autocomplete="current-password">
+  </div>
   <button id="btnEntrar" onclick="entrar()">Entrar</button>
   <div id="erroLogin"></div>
-  <small style="color:#999">Versão 11.2</small>
+  <small style="color:#999">Versão 11.3</small>
  </div>
 </div>
 
@@ -115,7 +127,7 @@ summary{font-weight:bold;color:#0a5480;padding:8px 0}
 <button onclick="irParaSindico('menuMudancas')">🚚 Cadastro de mudanças</button>
 <button onclick="irParaSindico('menuFolha')">📋 Folha de ponto</button>
 <button onclick="irParaSindico('menuFuncionarios')">👥 Cadastrar e editar funcionários</button>
-<button onclick="irParaSindico('menuSenha')">🔑 Senha do síndico</button>
+<button onclick="irParaSindico('menuSenha')">🔑 Conta do síndico</button>
 </div>
 </div>
 
@@ -258,20 +270,38 @@ summary{font-weight:bold;color:#0a5480;padding:8px 0}
 <h2>👥 Cadastrar e editar funcionários</h2>
 <div id="listaFuncionarios"></div>
 <h2 style="margin-top:18px">Novo funcionário</h2>
-<label>Nome</label>
+<label>Nome completo</label>
 <input id="novoNome">
+<label>CPF</label>
+<input id="novoCpf" inputmode="numeric" placeholder="Somente números">
 <label>Telefone de contato</label>
 <input id="novoTelefone" type="tel" placeholder="Ex.: 44 99999-9999">
+<label>Cargo</label>
+<select id="novoCargo">
+<option>Zelador</option>
+<option>Auxiliar de Serviços Gerais</option>
+<option>Porteiro</option>
+<option>Outro</option>
+</select>
+<label>Data de admissão</label>
+<input id="novoAdmissao" type="date">
 <label>PIN (4 dígitos)</label>
 <input id="novoPin" inputmode="numeric" maxlength="4">
 <button class="sec" onclick="addFuncionario()">Adicionar funcionário</button>
 </section>
 
 <section class="secaoSindico" id="menuSenha">
-<h2>🔑 Senha do síndico</h2>
+<h2>🔑 Conta do síndico</h2>
+<label>Senha atual</label>
+<input id="senhaAtualSindico" type="password">
 <label>Nova senha</label>
 <input id="novaSenhaSindico" type="password">
 <button class="sec" onclick="trocarSenhaSindico()">Salvar nova senha</button>
+<h2 style="margin-top:22px">Trocar o síndico</h2>
+<p style="font-size:14px;color:#555">Primeiro crie o usuário do novo síndico no Firebase Authentication. Depois informe o e-mail dele aqui: ele passa a ser o síndico e o seu acesso de síndico é desligado.</p>
+<label>E-mail do novo síndico</label>
+<input id="novoEmailSindico" type="email">
+<button class="laranja" onclick="trocarSindico()">Transferir para o novo síndico</button>
 </section>
 
 </div>
@@ -280,7 +310,9 @@ summary{font-weight:bold;color:#0a5480;padding:8px 0}
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
-import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+import { getAuth, signInAnonymously, signInWithEmailAndPassword, signOut,
+  updatePassword, reauthenticateWithCredential, EmailAuthProvider }
+  from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 import { getFirestore, doc, getDoc, setDoc, deleteDoc, onSnapshot, collection }
   from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 import { getFunctions, httpsCallable }
@@ -301,7 +333,7 @@ const funcoes = getFunctions(app, "southamerica-east1");
 const chamarListarUsuarios = httpsCallable(funcoes, "listarUsuarios");
 const chamarValidarPin = httpsCallable(funcoes, "validarPin");
 const chamarDefinirPin = httpsCallable(funcoes, "definirPin");
-const chamarTrocarSenha = httpsCallable(funcoes, "trocarSenhaSindico");
+const chamarTrocarEmailSindico = httpsCallable(funcoes, "trocarEmailSindico");
 const refDoc = doc(db, 'condominio', 'dados');
 let pronto = false;
 let timerNuvem = null;
@@ -320,7 +352,9 @@ function mesLocal(d){
 function padrao(){
   let casas={}; for(let i=1;i<=168;i++) casas[i]={nome:'',telefone:''};
   return {
-    funcionarios:[{id:'f1',nome:'Zelador',telefone:''},{id:'f2',nome:'Auxiliar de Serviços Gerais',telefone:''}],
+    funcionarios:[
+      {id:'f1',nome:'Zelador',cpf:'',telefone:'',cargo:'Zelador',admissao:'',ativo:true},
+      {id:'f2',nome:'Auxiliar de Serviços Gerais',cpf:'',telefone:'',cargo:'Auxiliar de Serviços Gerais',admissao:'',ativo:true}],
     casas:casas,jornadas:[],encomendas:[],multas:[],mudancas:[],excluidos:[],atualizadoEm:0};
 }
 function arrumar(d){
@@ -338,6 +372,10 @@ function arrumar(d){
     delete f.pin;
     if(f.nome==='Faxineira')f.nome='Auxiliar de Serviços Gerais';
     if(!f.telefone)f.telefone='';
+    if(!f.cpf)f.cpf='';
+    if(!f.cargo)f.cargo='';
+    if(!f.admissao)f.admissao='';
+    if(f.ativo===undefined)f.ativo=true;
   });
   for(let i=1;i<=168;i++){
     if(typeof d.casas[i]==='string') d.casas[i]={nome:d.casas[i],telefone:''};
@@ -397,7 +435,8 @@ function salvarNaNuvem(){
 }
 async function conectar(){
   try{
-    await signInAnonymously(auth);
+    await auth.authStateReady();
+    if(!auth.currentUser) await signInAnonymously(auth);
     carregarUsuariosLogin();
     let foto=await getDoc(refDoc);
     pronto=true;
@@ -528,15 +567,33 @@ async function excluirPrestador(id){
 }
 function excluirFuncionario(id){
   if(!ehSindico())return;
-  if(dados.funcionarios.length<=1){alert('Precisa ficar pelo menos um funcionário cadastrado.');return}
+  if(dados.funcionarios.filter(f=>f.ativo!==false).length<=1){
+    let f0=dados.funcionarios.find(x=>x.id===id);
+    if(f0&&f0.ativo!==false){alert('Precisa ficar pelo menos um funcionário ativo.');return}
+  }
   let f=dados.funcionarios.find(x=>x.id===id);if(!f)return;
-  if(!confirm('Excluir o funcionário '+f.nome+'? O ponto já registrado dele continua guardado.'))return;
+  if(!confirm('Excluir de vez o funcionário '+f.nome+'? Pra só desligar o acesso, use Inativar. O ponto já registrado continua guardado.'))return;
   dados.excluidos.push(id);
   dados.funcionarios=dados.funcionarios.filter(x=>x.id!==id);
-  salvar();montarLogin();
+  salvar();montarLogin();carregarUsuariosLogin();
+}
+function alternarAtivoFuncionario(id){
+  if(!ehSindico())return;
+  let f=dados.funcionarios.find(x=>x.id===id);if(!f)return;
+  if(f.ativo!==false){
+    if(dados.funcionarios.filter(x=>x.ativo!==false).length<=1){
+      alert('Precisa ficar pelo menos um funcionário ativo.');return;
+    }
+    if(!confirm('Inativar '+f.nome+'? Ele sai da tela de login e o PIN dele para de funcionar. O histórico fica guardado e dá pra reativar depois.'))return;
+    f.ativo=false;
+  }else{
+    if(!confirm('Reativar '+f.nome+'? Ele volta pra tela de login com o mesmo PIN.'))return;
+    f.ativo=true;
+  }
+  salvar();montarLogin();carregarUsuariosLogin();
 }
 
-/* LOGIN E MENU - PIN conferido no servidor */
+/* LOGIN E MENU */
 async function carregarUsuariosLogin(){
   try{
     let resposta=await chamarListarUsuarios();
@@ -546,37 +603,60 @@ async function carregarUsuariosLogin(){
     }
   }catch(e){}
 }
+function trocarModoLogin(){
+  let sindico=$('quemEntra').value==='sindico';
+  $('loginFuncionario').style.display=sindico?'none':'block';
+  $('loginSindico').style.display=sindico?'block':'none';
+  $('erroLogin').textContent='';
+}
 function montarLogin(){
   let atual=$('quemEntra').value;
-  let lista=usuariosLogin||dados.funcionarios;
+  let lista=usuariosLogin||dados.funcionarios.filter(f=>f.ativo!==false);
   $('quemEntra').innerHTML=lista.map(f=>'<option value="'+f.id+'">'+esc(f.nome)+'</option>').join('')
     +'<option value="sindico">Síndico</option>';
   if(atual)$('quemEntra').value=atual;
-  $('quemEntra').onchange=()=>{$('rotuloPin').textContent=$('quemEntra').value==='sindico'?'Senha do síndico':'PIN de 4 dígitos'};
+  trocarModoLogin();
 }
 async function entrar(){
-  let quem=$('quemEntra').value, pin=$('pin').value.trim();
-  if(!pin){$('erroLogin').textContent='Digite o PIN.';return}
+  let quem=$('quemEntra').value;
   let btn=$('btnEntrar');
-  btn.disabled=true;btn.textContent='Conferindo...';
   $('erroLogin').textContent='';
+  btn.disabled=true;btn.textContent='Conferindo...';
   try{
-    let resposta=await chamarValidarPin({quem:quem,pin:pin});
-    let r=resposta.data;
-    if(!r||!r.ok)throw new Error('PIN incorreto.');
-    usuario=r.tipo==='sindico'
-      ?{tipo:'sindico',nome:'Síndico',senha:pin}
-      :{tipo:'funcionario',id:r.id,nome:r.nome};
+    if(quem==='sindico'){
+      let email=$('emailSindico').value.trim();
+      let senha=$('senhaSindicoLogin').value;
+      if(!email||!senha)throw new Error('Preencha e-mail e senha.');
+      await auth.authStateReady();
+      if(auth.currentUser&&auth.currentUser.isAnonymous){
+        await signOut(auth);
+      }
+      let credencial=await signInWithEmailAndPassword(auth,email,senha);
+      usuario={tipo:'sindico',nome:'Síndico',email:credencial.user.email};
+      $('senhaSindicoLogin').value='';
+    }else{
+      let pin=$('pin').value.trim();
+      if(!pin)throw new Error('Digite o PIN.');
+      let resposta=await chamarValidarPin({quem:quem,pin:pin});
+      let r=resposta.data;
+      if(!r||!r.ok)throw new Error('PIN incorreto.');
+      usuario={tipo:'funcionario',id:r.id,nome:r.nome};
+      $('pin').value='';
+    }
   }catch(e){
     let msg=(e&&e.message)||'';
+    let codigo=(e&&e.code)||'';
     if(msg.indexOf('Muitas tentativas')>=0)$('erroLogin').textContent='Muitas tentativas erradas. Aguarde 10 minutos.';
-    else if(msg.indexOf('PIN incorreto')>=0)$('erroLogin').textContent=quem==='sindico'?'Senha incorreta.':'PIN incorreto.';
-    else $('erroLogin').textContent='Sem conexão pra conferir o PIN. Confira a internet e tente de novo.';
+    else if(msg.indexOf('PIN incorreto')>=0)$('erroLogin').textContent='PIN incorreto.';
+    else if(codigo.indexOf('invalid-credential')>=0||codigo.indexOf('wrong-password')>=0||codigo.indexOf('user-not-found')>=0)
+      $('erroLogin').textContent='E-mail ou senha incorretos.';
+    else if(msg.indexOf('Preencha')>=0||msg.indexOf('Digite')>=0)$('erroLogin').textContent=msg;
+    else $('erroLogin').textContent='Sem conexão pra conferir. Confira a internet e tente de novo.';
     btn.disabled=false;btn.textContent='Entrar';
     return;
   }
   btn.disabled=false;btn.textContent='Entrar';
-  $('pin').value='';$('erroLogin').textContent='';
+  $('erroLogin').textContent='';
   $('telaLogin').style.display='none';
   $('quemLogado').textContent='Olá, '+usuario.nome;
   $('navFuncionario').style.display=ehSindico()?'none':'grid';
@@ -584,11 +664,19 @@ async function entrar(){
   $('menuCascata').style.display='none';
   aba('ponto');mostrar();
 }
-function sair(){
+async function sair(){
+  let eraSindico=ehSindico();
   usuario=null;
   $('telaLogin').style.display='flex';
   $('menuCascata').style.display='none';
   montarLogin();
+  if(eraSindico){
+    try{
+      await signOut(auth);
+      await signInAnonymously(auth);
+      carregarUsuariosLogin();
+    }catch(e){}
+  }
 }
 let timerTrava=null;
 document.addEventListener('visibilitychange',()=>{
@@ -988,18 +1076,31 @@ function pdfMulta(id){
 }
 
 /* SÍNDICO */
+function opcoesCargo(atual){
+  let cargos=['Zelador','Auxiliar de Serviços Gerais','Porteiro','Outro'];
+  if(atual&&cargos.indexOf(atual)<0)cargos.push(atual);
+  return cargos.map(c=>'<option'+(c===atual?' selected':'')+'>'+esc(c)+'</option>').join('');
+}
 function mostrarSindico(){
   let atual=$('fFuncionario').value;
-  $('fFuncionario').innerHTML=dados.funcionarios.map(f=>'<option value="'+f.id+'">'+esc(f.nome)+'</option>').join('');
+  $('fFuncionario').innerHTML=dados.funcionarios.map(f=>
+    '<option value="'+f.id+'">'+esc(f.nome)+(f.ativo===false?' (inativo)':'')+'</option>').join('');
   if(atual)$('fFuncionario').value=atual;
   if(!$('fMes').value)$('fMes').value=mesLocal();
-  $('listaFuncionarios').innerHTML=dados.funcionarios.map(f=>
-    '<div class="cartao">'
-    +'<label>Nome</label><input value="'+esc(f.nome)+'" onchange="editarFuncionario(\''+f.id+'\',\'nome\',this.value)">'
+  $('listaFuncionarios').innerHTML=dados.funcionarios.map(f=>{
+    let ativo=f.ativo!==false;
+    return '<div class="cartao'+(ativo?'':' inativo')+'">'
+    +'<b>'+esc(f.nome)+'</b> - <span class="situacao '+(ativo?'ativo':'inativo')+'">'+(ativo?'Ativo':'Inativo')+'</span>'
+    +'<label>Nome completo</label><input value="'+esc(f.nome)+'" onchange="editarFuncionario(\''+f.id+'\',\'nome\',this.value)">'
+    +'<label>CPF</label><input inputmode="numeric" value="'+esc(f.cpf||'')+'" placeholder="Somente números" onchange="editarFuncionario(\''+f.id+'\',\'cpf\',this.value)">'
     +'<label>Telefone de contato</label><input type="tel" value="'+esc(f.telefone||'')+'" placeholder="Ex.: 44 99999-9999" onchange="editarFuncionario(\''+f.id+'\',\'telefone\',this.value)">'
+    +'<label>Cargo</label><select onchange="editarFuncionario(\''+f.id+'\',\'cargo\',this.value)">'+opcoesCargo(f.cargo)+'</select>'
+    +'<label>Data de admissão</label><input type="date" value="'+esc(f.admissao||'')+'" onchange="editarFuncionario(\''+f.id+'\',\'admissao\',this.value)">'
     +'<label>PIN (digite um novo pra trocar)</label><input inputmode="numeric" maxlength="4" value="" placeholder="••••" onchange="editarFuncionario(\''+f.id+'\',\'pin\',this.value)">'
-    +'<br><button class="vermelho" onclick="excluirFuncionario(\''+f.id+'\')">🗑 Excluir funcionário</button>'
-    +'</div>').join('');
+    +'<br><button class="'+(ativo?'laranja':'verde')+'" onclick="alternarAtivoFuncionario(\''+f.id+'\')">'+(ativo?'Inativar funcionário':'Reativar funcionário')+'</button>'
+    +'<button class="vermelho" onclick="excluirFuncionario(\''+f.id+'\')">🗑 Excluir</button>'
+    +'</div>';
+  }).join('');
 }
 async function editarFuncionario(id,campo,valor){
   if(!ehSindico())return;
@@ -1009,7 +1110,7 @@ async function editarFuncionario(id,campo,valor){
     if(!valor)return;
     if(valor.length!==4){alert('O PIN precisa ter 4 dígitos.');mostrarSindico();return}
     try{
-      await chamarDefinirPin({id:id,pin:valor,senhaSindico:usuario.senha});
+      await chamarDefinirPin({id:id,pin:valor});
       alert('PIN de '+f.nome+' trocado!');
     }catch(e){
       alert('Não consegui trocar o PIN. Confira a internet e tente de novo.');
@@ -1018,6 +1119,7 @@ async function editarFuncionario(id,campo,valor){
     return;
   }
   if(campo==='nome'&&!valor){alert('O nome não pode ficar vazio.');mostrarSindico();return}
+  if(campo==='cpf')valor=valor.replace(/\D/g,'');
   f[campo]=valor;
   salvar();montarLogin();
 }
@@ -1052,29 +1154,52 @@ async function addFuncionario(){
   if(!ehSindico())return;
   let nome=$('novoNome').value.trim(),pin=$('novoPin').value.trim();
   if(!nome||pin.length!==4){alert('Informe o nome e um PIN de 4 dígitos.');return}
-  let novo={id:novoId(),nome:nome,telefone:$('novoTelefone').value.trim()};
+  let novo={id:novoId(),nome:nome,
+    cpf:$('novoCpf').value.replace(/\D/g,''),
+    telefone:$('novoTelefone').value.trim(),
+    cargo:$('novoCargo').value,
+    admissao:$('novoAdmissao').value,
+    ativo:true};
   try{
-    await chamarDefinirPin({id:novo.id,pin:pin,senhaSindico:usuario.senha});
+    await chamarDefinirPin({id:novo.id,pin:pin});
   }catch(e){
     alert('Não consegui gravar o PIN no servidor. Confira a internet e tente de novo.');
     return;
   }
   dados.funcionarios.push(novo);
   $('novoNome').value='';$('novoPin').value='';$('novoTelefone').value='';
-  salvar();montarLogin();
+  $('novoCpf').value='';$('novoAdmissao').value='';
+  salvar();montarLogin();carregarUsuariosLogin();
   alert('Funcionário '+nome+' adicionado!');
 }
 async function trocarSenhaSindico(){
   if(!ehSindico())return;
-  let s=$('novaSenhaSindico').value.trim();
-  if(s.length<4){alert('Use pelo menos 4 caracteres.');return}
+  let atual=$('senhaAtualSindico').value;
+  let nova=$('novaSenhaSindico').value;
+  if(!atual){alert('Informe a senha atual.');return}
+  if(nova.length<6){alert('A nova senha precisa ter pelo menos 6 caracteres.');return}
   try{
-    await chamarTrocarSenha({senhaAtual:usuario.senha,novaSenha:s});
-    usuario.senha=s;
-    $('novaSenhaSindico').value='';
+    let credencial=EmailAuthProvider.credential(auth.currentUser.email,atual);
+    await reauthenticateWithCredential(auth.currentUser,credencial);
+    await updatePassword(auth.currentUser,nova);
+    $('senhaAtualSindico').value='';$('novaSenhaSindico').value='';
     alert('Senha do síndico trocada!');
   }catch(e){
-    alert('Não consegui trocar a senha. Confira a internet e tente de novo.');
+    alert('Não consegui trocar a senha. Confira se a senha atual está certa.');
+  }
+}
+async function trocarSindico(){
+  if(!ehSindico())return;
+  let novoEmail=$('novoEmailSindico').value.trim();
+  if(!novoEmail){alert('Informe o e-mail do novo síndico.');return}
+  if(!confirm('Transferir o acesso de síndico para '+novoEmail+'?\n\nConfira se esse usuário já foi criado no Firebase Authentication. Depois da transferência, o seu e-mail deixa de ser o síndico.'))return;
+  try{
+    await chamarTrocarEmailSindico({novoEmail:novoEmail});
+    $('novoEmailSindico').value='';
+    alert('Pronto! O síndico agora é '+novoEmail+'. Você será desconectado.');
+    sair();
+  }catch(e){
+    alert('Não consegui transferir. Confira o e-mail e a internet.');
   }
 }
 
@@ -1082,11 +1207,14 @@ function mostrar(){mostrarMudancas();mostrarPonto();mostrarEncomendas();mostrarC
 
 window.aba=aba;window.entrar=entrar;window.sair=sair;window.baterPonto=baterPonto;
 window.abrirMenu=abrirMenu;window.irPara=irPara;window.irParaSindico=irParaSindico;
+window.trocarModoLogin=trocarModoLogin;
 window.mostrarMorador=mostrarMorador;window.addEncomenda=addEncomenda;
 window.avisarWhats=avisarWhats;window.entregar=entregar;window.mostrarCasas=mostrarCasas;
 window.salvarMorador=salvarMorador;window.addMulta=addMulta;window.situacaoMulta=situacaoMulta;
 window.pdfMulta=pdfMulta;window.folhaPonto=folhaPonto;window.pdfFolha=pdfFolha;
-window.addFuncionario=addFuncionario;window.editarFuncionario=editarFuncionario;window.trocarSenhaSindico=trocarSenhaSindico;
+window.addFuncionario=addFuncionario;window.editarFuncionario=editarFuncionario;
+window.alternarAtivoFuncionario=alternarAtivoFuncionario;
+window.trocarSenhaSindico=trocarSenhaSindico;window.trocarSindico=trocarSindico;
 window.addMudanca=addMudanca;window.confirmarMudanca=confirmarMudanca;window.mostrarMudancas=mostrarMudancas;
 window.mostrarMoradorAtual=mostrarMoradorAtual;
 window.lerFoto=lerFoto;window.addPrestador=addPrestador;window.registrarSaida=registrarSaida;
@@ -1098,4 +1226,4 @@ montarLogin();mostrar();mostrarMoradorAtual();conectar();
 </script>
 </body>
 </html>
-<!-- Portal dos Ventos - Versao 11.2 -->
+<!-- Portal dos Ventos - Versao 11.3 -->
