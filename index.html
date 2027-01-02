@@ -1224,6 +1224,11 @@ window.excluirFuncionario=excluirFuncionario;
 
 montarLogin();mostrar();mostrarMoradorAtual();conectar();
 </script>
+<script>
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').then((reg) => reg.update());
+}
+</script>
 </body>
 </html>
 <!-- Portal dos Ventos - Versao 11.3 -->
