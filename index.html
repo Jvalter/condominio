@@ -86,7 +86,7 @@ summary{font-weight:bold;color:#0a5480;padding:8px 0}
   <input id="pin" type="password" inputmode="numeric" maxlength="8">
   <button id="btnEntrar" onclick="entrar()">Entrar</button>
   <div id="erroLogin"></div>
-  <small style="color:#999">Versão 11.1</small>
+  <small style="color:#999">Versão 11.2</small>
  </div>
 </div>
 
@@ -300,6 +300,8 @@ const db = getFirestore(app);
 const funcoes = getFunctions(app, "southamerica-east1");
 const chamarListarUsuarios = httpsCallable(funcoes, "listarUsuarios");
 const chamarValidarPin = httpsCallable(funcoes, "validarPin");
+const chamarDefinirPin = httpsCallable(funcoes, "definirPin");
+const chamarTrocarSenha = httpsCallable(funcoes, "trocarSenhaSindico");
 const refDoc = doc(db, 'condominio', 'dados');
 let pronto = false;
 let timerNuvem = null;
@@ -317,13 +319,13 @@ function mesLocal(d){
 }
 function padrao(){
   let casas={}; for(let i=1;i<=168;i++) casas[i]={nome:'',telefone:''};
-  return {senhaSindico:'1234',
-    funcionarios:[{id:'f1',nome:'Zelador',pin:'1111',telefone:''},{id:'f2',nome:'Auxiliar de Serviços Gerais',pin:'2222',telefone:''}],
+  return {
+    funcionarios:[{id:'f1',nome:'Zelador',telefone:''},{id:'f2',nome:'Auxiliar de Serviços Gerais',telefone:''}],
     casas:casas,jornadas:[],encomendas:[],multas:[],mudancas:[],excluidos:[],atualizadoEm:0};
 }
 function arrumar(d){
   d=d||padrao();
-  if(!d.senhaSindico)d.senhaSindico='1234';
+  delete d.senhaSindico;
   if(!Array.isArray(d.funcionarios)||!d.funcionarios.length)d.funcionarios=padrao().funcionarios;
   if(!d.casas)d.casas={};
   if(!Array.isArray(d.jornadas))d.jornadas=[];
@@ -333,6 +335,7 @@ function arrumar(d){
   if(!Array.isArray(d.excluidos))d.excluidos=[];
   if(!d.atualizadoEm)d.atualizadoEm=0;
   d.funcionarios.forEach(f=>{
+    delete f.pin;
     if(f.nome==='Faxineira')f.nome='Auxiliar de Serviços Gerais';
     if(!f.telefone)f.telefone='';
   });
@@ -369,7 +372,6 @@ function juntar(local,nuvem){
       :maisNovo.casas[i];
   }
   return arrumar({
-    senhaSindico:maisNovo.senhaSindico,
     funcionarios:maisNovo.funcionarios.filter(f=>!excluidos[f.id]),
     casas:casas,
     jornadas:juntarListas(local.jornadas,nuvem.jornadas,excluidos),
@@ -386,7 +388,7 @@ function salvarNaNuvem(){
   clearTimeout(timerNuvem);
   timerNuvem=setTimeout(async()=>{
     try{
-      await setDoc(refDoc,{dados:dados});
+      await setDoc(refDoc,{dados:arrumar(dados)});
       $('statusNuvem').textContent='☁️ Sincronizado';
     }catch(e){
       $('statusNuvem').textContent='Sem internet: salvo só neste aparelho';
@@ -429,7 +431,7 @@ async function conectar(){
 }
 function salvar(){
   dados.atualizadoEm=Date.now();
-  localStorage.setItem('portalVentos',JSON.stringify(dados));
+  localStorage.setItem('portalVentos',JSON.stringify(arrumar(dados)));
   salvarNaNuvem();
   mostrar();
 }
@@ -563,7 +565,7 @@ async function entrar(){
     let r=resposta.data;
     if(!r||!r.ok)throw new Error('PIN incorreto.');
     usuario=r.tipo==='sindico'
-      ?{tipo:'sindico',nome:'Síndico'}
+      ?{tipo:'sindico',nome:'Síndico',senha:pin}
       :{tipo:'funcionario',id:r.id,nome:r.nome};
   }catch(e){
     let msg=(e&&e.message)||'';
@@ -995,16 +997,27 @@ function mostrarSindico(){
     '<div class="cartao">'
     +'<label>Nome</label><input value="'+esc(f.nome)+'" onchange="editarFuncionario(\''+f.id+'\',\'nome\',this.value)">'
     +'<label>Telefone de contato</label><input type="tel" value="'+esc(f.telefone||'')+'" placeholder="Ex.: 44 99999-9999" onchange="editarFuncionario(\''+f.id+'\',\'telefone\',this.value)">'
-    +'<label>PIN (4 dígitos)</label><input inputmode="numeric" maxlength="4" value="'+esc(f.pin)+'" onchange="editarFuncionario(\''+f.id+'\',\'pin\',this.value)">'
+    +'<label>PIN (digite um novo pra trocar)</label><input inputmode="numeric" maxlength="4" value="" placeholder="••••" onchange="editarFuncionario(\''+f.id+'\',\'pin\',this.value)">'
     +'<br><button class="vermelho" onclick="excluirFuncionario(\''+f.id+'\')">🗑 Excluir funcionário</button>'
     +'</div>').join('');
 }
-function editarFuncionario(id,campo,valor){
+async function editarFuncionario(id,campo,valor){
   if(!ehSindico())return;
   let f=dados.funcionarios.find(x=>x.id===id);if(!f)return;
   valor=valor.trim();
+  if(campo==='pin'){
+    if(!valor)return;
+    if(valor.length!==4){alert('O PIN precisa ter 4 dígitos.');mostrarSindico();return}
+    try{
+      await chamarDefinirPin({id:id,pin:valor,senhaSindico:usuario.senha});
+      alert('PIN de '+f.nome+' trocado!');
+    }catch(e){
+      alert('Não consegui trocar o PIN. Confira a internet e tente de novo.');
+    }
+    mostrarSindico();
+    return;
+  }
   if(campo==='nome'&&!valor){alert('O nome não pode ficar vazio.');mostrarSindico();return}
-  if(campo==='pin'&&valor.length!==4){alert('O PIN precisa ter 4 dígitos.');mostrarSindico();return}
   f[campo]=valor;
   salvar();montarLogin();
 }
@@ -1035,19 +1048,34 @@ function pdfFolha(){
   $('impressao').innerHTML='<h1>Condomínio Portal dos Ventos</h1><h2>Folha de Ponto - '+esc(f.nome)+' - '+$('fMes').value.split('-').reverse().join('/')+'</h2>'+window._folhaHTML;
   window.print();
 }
-function addFuncionario(){
+async function addFuncionario(){
   if(!ehSindico())return;
   let nome=$('novoNome').value.trim(),pin=$('novoPin').value.trim();
   if(!nome||pin.length!==4){alert('Informe o nome e um PIN de 4 dígitos.');return}
-  dados.funcionarios.push({id:novoId(),nome:nome,pin:pin,telefone:$('novoTelefone').value.trim()});
+  let novo={id:novoId(),nome:nome,telefone:$('novoTelefone').value.trim()};
+  try{
+    await chamarDefinirPin({id:novo.id,pin:pin,senhaSindico:usuario.senha});
+  }catch(e){
+    alert('Não consegui gravar o PIN no servidor. Confira a internet e tente de novo.');
+    return;
+  }
+  dados.funcionarios.push(novo);
   $('novoNome').value='';$('novoPin').value='';$('novoTelefone').value='';
   salvar();montarLogin();
+  alert('Funcionário '+nome+' adicionado!');
 }
-function trocarSenhaSindico(){
+async function trocarSenhaSindico(){
   if(!ehSindico())return;
   let s=$('novaSenhaSindico').value.trim();
   if(s.length<4){alert('Use pelo menos 4 caracteres.');return}
-  dados.senhaSindico=s;$('novaSenhaSindico').value='';salvar();alert('Senha do síndico trocada!');
+  try{
+    await chamarTrocarSenha({senhaAtual:usuario.senha,novaSenha:s});
+    usuario.senha=s;
+    $('novaSenhaSindico').value='';
+    alert('Senha do síndico trocada!');
+  }catch(e){
+    alert('Não consegui trocar a senha. Confira a internet e tente de novo.');
+  }
 }
 
 function mostrar(){mostrarMudancas();mostrarPonto();mostrarEncomendas();mostrarCasas();mostrarPrestadores();mostrarMultas();mostrarSindico()}
@@ -1070,4 +1098,4 @@ montarLogin();mostrar();mostrarMoradorAtual();conectar();
 </script>
 </body>
 </html>
-<!-- Portal dos Ventos - Versao 11.1 -->
+<!-- Portal dos Ventos - Versao 11.2 -->
