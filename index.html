@@ -98,7 +98,7 @@ summary{font-weight:bold;color:#0a5480;padding:8px 0}
   </div>
   <button id="btnEntrar" onclick="entrar()">Entrar</button>
   <div id="erroLogin"></div>
-  <small style="color:#999">Versão 11.3</small>
+  <small style="color:#999">Versão 11.4</small>
  </div>
 </div>
 
@@ -337,6 +337,7 @@ const chamarTrocarEmailSindico = httpsCallable(funcoes, "trocarEmailSindico");
 const refDoc = doc(db, 'condominio', 'dados');
 let pronto = false;
 let timerNuvem = null;
+let timerReconectar = null;
 let prestadores = [];
 let fotoAtual = '';
 let usuariosLogin = null;
@@ -348,6 +349,10 @@ const dataBR=d=>d?d.split('-').reverse().join('/'):'';
 function mesLocal(d){
   d=d||new Date();
   return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
+}
+function hojeISO(){
+  let d=new Date();
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 }
 function padrao(){
   let casas={}; for(let i=1;i<=168;i++) casas[i]={nome:'',telefone:''};
@@ -457,15 +462,17 @@ async function conectar(){
         montarLogin();mostrar();
         $('statusNuvem').textContent='☁️ Sincronizado';
       }
-    });
+    },()=>{});
     onSnapshot(collection(db,'prestadores'),snap=>{
       prestadores=snap.docs.map(d=>d.data())
         .sort((a,b)=>(b.entrada||'').localeCompare(a.entrada||''));
       mostrarPrestadores();
-    });
+    },()=>{});
   }catch(e){
     pronto=false;
-    $('statusNuvem').textContent='Sem conexão com a nuvem: usando dados deste aparelho';
+    $('statusNuvem').textContent='Sem conexão com a nuvem: usando dados deste aparelho, tentando de novo...';
+    clearTimeout(timerReconectar);
+    timerReconectar=setTimeout(conectar,15000);
   }
 }
 function salvar(){
@@ -505,7 +512,7 @@ function editarItem(tipo,id){
     let qtd=perguntar('Quantidade:',item.qtd);if(qtd===null)return;
     let obs=perguntar('Observação:',item.obs);if(obs===null)return;
     item.casa=casa;item.origem=origem||item.origem;
-    item.qtd=Number(qtd)||1;item.obs=obs;
+    item.qtd=Math.max(1,Math.round(Number(qtd))||1);item.obs=obs;
   }else if(tipo==='multas'){
     let casa=perguntarCasa(item.casa);if(casa==null)return;
     let valor=perguntar('Valor (R$):',String(item.valor).replace('.',','));if(valor===null)return;
@@ -513,11 +520,14 @@ function editarItem(tipo,id){
     let artigo=perguntar('Artigo do regimento:',item.artigo);if(artigo===null)return;
     let motivo=perguntar('Motivo:',item.motivo);if(motivo===null)return;
     if(!motivo){alert('O motivo não pode ficar vazio.');return}
+    let valorNum=Number(valor.replace(/\./g,'').replace(',','.'))||0;
+    if(valorNum<=0){alert('O valor da multa precisa ser maior que zero.');return}
     item.casa=casa;
-    item.valor=Number(valor.replace(/\./g,'').replace(',','.'))||0;
+    item.valor=valorNum;
     if(/^\d{4}-\d{2}-\d{2}$/.test(data))item.data=data;
     item.artigo=artigo;item.motivo=motivo;
   }else if(tipo==='mudancas'){
+    let antes={casa:item.casa,tipo:item.tipo,novoNome:item.novoNome||'',confirmada:!!item.confirmadaEm};
     let casa=perguntarCasa(item.casa);if(casa==null)return;
     let tipoM=perguntar('Tipo (Entrada de morador ou Saída de morador):',item.tipo);if(tipoM===null)return;
     let novoNome=perguntar('Nome do morador novo (se for entrada):',item.novoNome||'');if(novoNome===null)return;
@@ -532,6 +542,17 @@ function editarItem(tipo,id){
     if(/^\d{4}-\d{2}-\d{2}$/.test(data))item.data=data;
     if(/^\d{2}:\d{2}$/.test(hora))item.hora=hora;
     item.obs=obs;
+    if(antes.confirmada){
+      if(antes.casa!==item.casa&&antes.tipo==='Entrada de morador'
+         &&nomeMorador(antes.casa)===antes.novoNome){
+        dados.casas[antes.casa]={nome:'',telefone:''};
+      }
+      if(item.tipo==='Entrada de morador'){
+        dados.casas[item.casa]={nome:item.novoNome||'',telefone:item.novoTelefone||''};
+      }else{
+        dados.casas[item.casa]={nome:'',telefone:''};
+      }
+    }
   }
   item.atualizadoEm=Date.now();
   salvar();
@@ -614,7 +635,7 @@ function montarLogin(){
   let lista=usuariosLogin||dados.funcionarios.filter(f=>f.ativo!==false);
   $('quemEntra').innerHTML=lista.map(f=>'<option value="'+f.id+'">'+esc(f.nome)+'</option>').join('')
     +'<option value="sindico">Síndico</option>';
-  if(atual)$('quemEntra').value=atual;
+  if(atual&&$('quemEntra').querySelector('option[value="'+atual+'"]'))$('quemEntra').value=atual;
   trocarModoLogin();
 }
 async function entrar(){
@@ -761,6 +782,10 @@ function addMudanca(){
 }
 function confirmarMudanca(id){
   let m=dados.mudancas.find(x=>x.id===id);if(!m)return;
+  if(m.data>hojeISO()){
+    alert('Essa mudança é do dia '+dataBR(m.data)+'. A confirmação só é liberada no dia.');
+    return;
+  }
   let entrada=m.tipo==='Entrada de morador';
   let aviso='Confirmar que a mudança da casa '+m.casa+' aconteceu?';
   if(entrada&&m.novoNome)aviso+='\n\nO cadastro da casa passa a ser de '+m.novoNome+'.';
@@ -805,7 +830,9 @@ function mostrarMudancas(){
     +'<br>'+esc(m.tipo)+' - '+dataBR(m.data)+' às '+esc(m.hora||'')
     +(m.obs?'<br>'+esc(m.obs):'')
     +(usuario&&usuario.tipo==='funcionario'
-      ?'<button class="verde" onclick="confirmarMudanca(\''+m.id+'\')">Confirmar mudança</button>'
+      ?(m.data>hojeISO()
+        ?'<br><small>Confirmação liberada no dia da mudança</small>'
+        :'<button class="verde" onclick="confirmarMudanca(\''+m.id+'\')">Confirmar mudança</button>')
       :'<br><small>Aguardando confirmação do funcionário</small>')
     +'</div>').join('');
   $('tituloMudancasPendentes').textContent='Mudanças pendentes ('+pendentes.length+')';
@@ -826,13 +853,19 @@ function lerFoto(input){
   leitor.onload=()=>{
     let img=new Image();
     img.onload=()=>{
-      let max=900;
-      let escala=Math.min(1,max/Math.max(img.width,img.height));
-      let canvas=document.createElement('canvas');
-      canvas.width=Math.round(img.width*escala);
-      canvas.height=Math.round(img.height*escala);
-      canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
-      fotoAtual=canvas.toDataURL('image/jpeg',0.72);
+      let max=700,qualidade=0.6,foto='';
+      for(let tentativa=0;tentativa<5;tentativa++){
+        let escala=Math.min(1,max/Math.max(img.width,img.height));
+        let canvas=document.createElement('canvas');
+        canvas.width=Math.round(img.width*escala);
+        canvas.height=Math.round(img.height*escala);
+        canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
+        foto=canvas.toDataURL('image/jpeg',qualidade);
+        if(foto.length<650000)break;
+        max=Math.round(max*0.75);
+        qualidade=Math.max(0.35,qualidade-0.1);
+      }
+      fotoAtual=foto;
       $('fotoPreview').src=fotoAtual;
       $('fotoPreview').style.display='block';
     };
@@ -896,8 +929,10 @@ function mostrarPrestadores(){
 /* PONTO */
 function minhaJornada(){
   if(!usuario||usuario.tipo!=='funcionario')return null;
-  let lista=dados.jornadas.filter(j=>j.funcionarioId===usuario.id);
-  let j=lista[lista.length-1];return (j&&!j.fim)?j:null;
+  let abertas=dados.jornadas
+    .filter(j=>j.funcionarioId===usuario.id&&!j.fim)
+    .sort((a,b)=>a.inicio.localeCompare(b.inicio));
+  return abertas.length?abertas[abertas.length-1]:null;
 }
 function baterPonto(acao){
   if(!usuario||usuario.tipo!=='funcionario'){alert('O ponto é só dos funcionários. Entre com o PIN do zelador ou da auxiliar de serviços gerais.');return}
@@ -908,7 +943,10 @@ function baterPonto(acao){
   }else if(!j){return}
   else if(acao==='almoco'){j.almocoInicio=agora;j.atualizadoEm=Date.now()}
   else if(acao==='voltar'){j.almocoFim=agora;j.atualizadoEm=Date.now()}
-  else if(acao==='encerrar'){j.fim=agora;j.atualizadoEm=Date.now()}
+  else if(acao==='encerrar'){
+    if(!confirm('Encerrar a jornada agora?'))return;
+    j.fim=agora;j.atualizadoEm=Date.now();
+  }
   salvar();
 }
 function minutos(a,b){return Math.max(0,Math.round((new Date(b)-new Date(a))/60000))}
@@ -934,16 +972,28 @@ function mostrarPonto(){
     :emAlmoco?'<button onclick="baterPonto(\'voltar\')">Voltar do almoço</button>'
     :(j.almocoFim?'':'<button class="amarelo" onclick="baterPonto(\'almoco\')">Sair para o almoço</button>')
      +'<button class="sec" onclick="baterPonto(\'encerrar\')">Encerrar jornada</button>';
-  let hoje=new Date().toDateString();
-  let doDia=dados.jornadas.filter(x=>x.funcionarioId===usuario.id&&new Date(x.inicio).toDateString()===hoje);
+  let meiaNoite=new Date();meiaNoite.setHours(0,0,0,0);
   let soma={total:0,almoco:0,trabalhadas:0};
-  doDia.forEach(x=>{let h=horasJornada(x);Object.keys(soma).forEach(k=>soma[k]+=h[k])});
+  dados.jornadas.filter(x=>x.funcionarioId===usuario.id).forEach(x=>{
+    let inicio=Math.max(new Date(x.inicio).getTime(),meiaNoite.getTime());
+    let fim=x.fim?new Date(x.fim).getTime():Date.now();
+    if(fim<=meiaNoite.getTime())return;
+    let total=Math.max(0,Math.round((fim-inicio)/60000));
+    let almoco=0;
+    if(x.almocoInicio){
+      let ai=Math.max(new Date(x.almocoInicio).getTime(),meiaNoite.getTime());
+      let af=x.almocoFim?new Date(x.almocoFim).getTime():fim;
+      almoco=Math.max(0,Math.round((af-ai)/60000));
+    }
+    soma.total+=total;soma.almoco+=almoco;soma.trabalhadas+=total-almoco;
+  });
   $('resumoPonto').innerHTML='<div><small>Jornada</small><b>'+fmtMin(soma.total)+'</b></div>'
     +'<div><small>Almoço</small><b>'+fmtMin(soma.almoco)+'</b></div>'
     +'<div><small>Horas trabalhadas</small><b>'+fmtMin(soma.trabalhadas)+'</b></div>';
-  let minhas=dados.jornadas.filter(x=>x.funcionarioId===usuario.id);
+  let minhas=dados.jornadas.filter(x=>x.funcionarioId===usuario.id)
+    .sort((a,b)=>b.inicio.localeCompare(a.inicio));
   $('qtdJornadas').textContent='Ver minhas jornadas ('+minhas.length+')';
-  $('listaJornadas').innerHTML=minhas.slice().reverse().map(x=>{
+  $('listaJornadas').innerHTML=minhas.map(x=>{
     let h=horasJornada(x);
     return '<div class="cartao"><b>'+new Date(x.inicio).toLocaleString('pt-BR')+'</b><br>'
       +(x.fim?'Fim '+new Date(x.fim).toLocaleString('pt-BR'):'Em andamento')
@@ -956,8 +1006,10 @@ function mostrarMorador(){$('eMorador').value=nomeMorador($('eCasa').value)}
 function addEncomenda(){
   let casa=Number($('eCasa').value);
   if(!casa||casa<1||casa>168){alert('Informe a casa, de 1 a 168.');return}
+  let qtd=Math.round(Number($('eQtd').value));
+  if(!qtd||qtd<1){alert('A quantidade precisa ser pelo menos 1.');return}
   let e={id:novoId(),casa:casa,origem:$('eOrigem').value,
-    qtd:Number($('eQtd').value)||1,obs:$('eObs').value.trim(),
+    qtd:qtd,obs:$('eObs').value.trim(),
     chegada:new Date().toISOString(),recebidoPor:usuario.nome,
     entrega:'',retiradoPor:'',entreguePor:'',avisado:false,atualizadoEm:Date.now()};
   dados.encomendas.push(e);
@@ -977,13 +1029,19 @@ function avisarWhats(id){
   let nome=nomeMorador(e.casa);
   let texto='Olá'+(nome?', '+nome:'')+'! 📦 Chegou uma encomenda pra você aqui na portaria do Portal dos Ventos: '
     +e.qtd+'x '+e.origem+(e.obs?' ('+e.obs+')':'')+'.\n\nPor favor, retirar na portaria. Obrigado!';
-  e.avisado=true;e.atualizadoEm=Date.now();salvar();
   window.open('https://wa.me/'+tel+'?text='+encodeURIComponent(texto),'_blank');
+  setTimeout(()=>{
+    if(confirm('Você enviou a mensagem pra casa '+e.casa+' no WhatsApp?')){
+      e.avisado=true;e.atualizadoEm=Date.now();salvar();
+    }
+  },600);
 }
 function entregar(id){
   let e=dados.encomendas.find(x=>x.id===id);if(!e)return;
   let quem=prompt('Quem retirou? (nome)',nomeMorador(e.casa));
   if(quem===null)return;
+  quem=quem.trim();
+  if(!quem){alert('Informe o nome de quem retirou.');return}
   e.entrega=new Date().toISOString();e.retiradoPor=quem;e.entreguePor=usuario.nome;e.atualizadoEm=Date.now();
   salvar();
 }
@@ -1000,7 +1058,8 @@ function mostrarEncomendas(){
     +botoesAdmin('encomendas',e.id)
     +'</div>'
   ).join('')||'<div class="cartao">Nenhuma encomenda esperando.</div>';
-  $('listaEntregues').innerHTML=dados.encomendas.filter(e=>e.entrega).slice().reverse().map(e=>
+  $('listaEntregues').innerHTML=dados.encomendas.filter(e=>e.entrega)
+    .sort((a,b)=>b.entrega.localeCompare(a.entrega)).map(e=>
     '<div class="cartao"><b>Casa '+e.casa+'</b> - '+e.qtd+'x '+esc(e.origem)
     +'<br>Entregue '+new Date(e.entrega).toLocaleString('pt-BR')+' para '+esc(e.retiradoPor||'-')
     +' por '+esc(e.entreguePor)
@@ -1039,9 +1098,12 @@ function addMulta(){
   if(!ehSindico()){alert('Só o síndico pode registrar multa.');return}
   let casa=Number($('mCasa').value);
   if(!casa||casa<1||casa>168){alert('Informe a casa, de 1 a 168.');return}
+  let valor=Number($('mValor').value)||0;
+  if(valor<=0){alert('Informe o valor da multa, maior que zero.');return}
+  if($('mData').value&&$('mData').value>hojeISO()){alert('A data da ocorrência não pode ser no futuro.');return}
   if(!$('mMotivo').value.trim()){alert('Descreva o motivo.');return}
-  dados.multas.push({id:novoId(),casa:casa,valor:Number($('mValor').value)||0,
-    data:$('mData').value||new Date().toISOString().slice(0,10),
+  dados.multas.push({id:novoId(),casa:casa,valor:valor,
+    data:$('mData').value||hojeISO(),
     artigo:$('mArtigo').value.trim(),motivo:$('mMotivo').value.trim(),situacao:'Pendente',atualizadoEm:Date.now()});
   $('mCasa').value='';$('mValor').value='';$('mArtigo').value='';$('mMotivo').value='';
   salvar();alert('Multa registrada!');
@@ -1052,7 +1114,8 @@ function situacaoMulta(id){
   m.situacao=m.situacao==='Pendente'?'Paga':'Pendente';m.atualizadoEm=Date.now();salvar();
 }
 function mostrarMultas(){
-  $('listaMultas').innerHTML=dados.multas.slice().reverse().map(m=>
+  $('listaMultas').innerHTML=dados.multas.slice()
+    .sort((a,b)=>(b.data||'').localeCompare(a.data||'')).map(m=>
     '<div class="cartao"><b>Casa '+m.casa+'</b>'+(nomeMorador(m.casa)?' - '+esc(nomeMorador(m.casa)):'')
     +' - '+moeda(m.valor)+' - <b>'+m.situacao+'</b><br>'
     +dataBR(m.data)+' - '+esc(m.motivo)
@@ -1115,6 +1178,7 @@ async function editarFuncionario(id,campo,valor){
     }catch(e){
       alert('Não consegui trocar o PIN. Confira a internet e tente de novo.');
     }
+    if(document.activeElement)document.activeElement.blur();
     mostrarSindico();
     return;
   }
@@ -1138,11 +1202,11 @@ function folhaPonto(){
       +'<td>'+(j.fim?new Date(j.fim).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):'em aberto')+'</td>'
       +'<td>'+fmtMin(h.trabalhadas)+'</td></tr>';
   }).join('');
-  $('resultadoFolha').innerHTML='<table><tr><th>Data</th><th>Entrada</th><th>Almoço</th><th>Retorno</th><th>Saída</th><th>Horas</th></tr>'
+  window._folhaHTML='<table><tr><th>Data</th><th>Entrada</th><th>Almoço</th><th>Retorno</th><th>Saída</th><th>Horas</th></tr>'
     +(linhas||'<tr><td colspan="6">Nenhum registro neste mês.</td></tr>')
-    +'</table><p><b>Total do mês: '+fmtMin(total)+'</b></p>'
+    +'</table><p><b>Total do mês: '+fmtMin(total)+'</b></p>';
+  $('resultadoFolha').innerHTML=window._folhaHTML
     +'<button class="sec" onclick="pdfFolha()">Imprimir / PDF</button>';
-  window._folhaHTML=$('resultadoFolha').innerHTML;
 }
 function pdfFolha(){
   let f=dados.funcionarios.find(x=>x.id===$('fFuncionario').value);
@@ -1169,6 +1233,7 @@ async function addFuncionario(){
   dados.funcionarios.push(novo);
   $('novoNome').value='';$('novoPin').value='';$('novoTelefone').value='';
   $('novoCpf').value='';$('novoAdmissao').value='';
+  if(document.activeElement)document.activeElement.blur();
   salvar();montarLogin();carregarUsuariosLogin();
   alert('Funcionário '+nome+' adicionado!');
 }
@@ -1203,7 +1268,14 @@ async function trocarSindico(){
   }
 }
 
-function mostrar(){mostrarMudancas();mostrarPonto();mostrarEncomendas();mostrarCasas();mostrarPrestadores();mostrarMultas();mostrarSindico()}
+function mostrar(){
+  mostrarMudancas();mostrarPonto();mostrarEncomendas();
+  mostrarPrestadores();mostrarMultas();
+  let foco=document.activeElement;
+  let digitando=foco&&(foco.tagName==='INPUT'||foco.tagName==='SELECT'||foco.tagName==='TEXTAREA')
+    &&foco.closest&&foco.closest('#listaCasas,#listaFuncionarios');
+  if(!digitando){mostrarCasas();mostrarSindico()}
+}
 
 window.aba=aba;window.entrar=entrar;window.sair=sair;window.baterPonto=baterPonto;
 window.abrirMenu=abrirMenu;window.irPara=irPara;window.irParaSindico=irParaSindico;
@@ -1231,4 +1303,4 @@ if ('serviceWorker' in navigator) {
 </script>
 </body>
 </html>
-<!-- Portal dos Ventos - Versao 11.3 -->
+<!-- Portal dos Ventos - Versao 11.4 -->
