@@ -98,7 +98,7 @@ summary{font-weight:bold;color:#0a5480;padding:8px 0}
   </div>
   <button id="btnEntrar" onclick="entrar()">Entrar</button>
   <div id="erroLogin"></div>
-  <small style="color:#999">Versão 11.4</small>
+  <small style="color:#999">Versão 11.5</small>
  </div>
 </div>
 
@@ -313,7 +313,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebas
 import { getAuth, signInAnonymously, signInWithEmailAndPassword, signOut,
   updatePassword, reauthenticateWithCredential, EmailAuthProvider }
   from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
-import { getFirestore, doc, getDoc, setDoc, deleteDoc, onSnapshot, collection }
+import { getFirestore, doc, getDoc, setDoc, deleteDoc, onSnapshot, collection, runTransaction }
   from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 import { getFunctions, httpsCallable }
   from "https://www.gstatic.com/firebasejs/13.5.1/firebase-functions.js";
@@ -355,11 +355,11 @@ function hojeISO(){
   return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 }
 function padrao(){
-  let casas={}; for(let i=1;i<=168;i++) casas[i]={nome:'',telefone:''};
+  let casas={}; for(let i=1;i<=168;i++) casas[i]={nome:'',telefone:'',atualizadoEm:0};
   return {
     funcionarios:[
-      {id:'f1',nome:'Zelador',cpf:'',telefone:'',cargo:'Zelador',admissao:'',ativo:true},
-      {id:'f2',nome:'Auxiliar de Serviços Gerais',cpf:'',telefone:'',cargo:'Auxiliar de Serviços Gerais',admissao:'',ativo:true}],
+      {id:'f1',nome:'Zelador',cpf:'',telefone:'',cargo:'Zelador',admissao:'',ativo:true,atualizadoEm:0},
+      {id:'f2',nome:'Auxiliar de Serviços Gerais',cpf:'',telefone:'',cargo:'Auxiliar de Serviços Gerais',admissao:'',ativo:true,atualizadoEm:0}],
     casas:casas,jornadas:[],encomendas:[],multas:[],mudancas:[],excluidos:[],atualizadoEm:0};
 }
 function arrumar(d){
@@ -381,10 +381,12 @@ function arrumar(d){
     if(!f.cargo)f.cargo='';
     if(!f.admissao)f.admissao='';
     if(f.ativo===undefined)f.ativo=true;
+    if(!f.atualizadoEm)f.atualizadoEm=0;
   });
   for(let i=1;i<=168;i++){
-    if(typeof d.casas[i]==='string') d.casas[i]={nome:d.casas[i],telefone:''};
-    if(!d.casas[i]) d.casas[i]={nome:'',telefone:''};
+    if(typeof d.casas[i]==='string') d.casas[i]={nome:d.casas[i],telefone:'',atualizadoEm:0};
+    if(!d.casas[i]) d.casas[i]={nome:'',telefone:'',atualizadoEm:0};
+    if(!d.casas[i].atualizadoEm)d.casas[i].atualizadoEm=0;
   }
   return d;
 }
@@ -402,20 +404,31 @@ function juntarListas(a,b,excluidos){
   });
   return Object.values(mapa);
 }
+function juntarFuncionarios(local,nuvem,excluidos){
+  let mapa={};
+  local.concat(nuvem).forEach(f=>{
+    if(!f.id||excluidos[f.id])return;
+    if(!mapa[f.id]||(f.atualizadoEm||0)>=(mapa[f.id].atualizadoEm||0))mapa[f.id]=f;
+  });
+  let ordem=[];
+  local.concat(nuvem).forEach(f=>{
+    if(mapa[f.id]&&ordem.indexOf(f.id)<0)ordem.push(f.id);
+  });
+  return ordem.map(id=>mapa[id]);
+}
 function juntar(local,nuvem){
   local=arrumar(local);nuvem=arrumar(nuvem);
   let excluidos={};
   local.excluidos.concat(nuvem.excluidos).forEach(id=>excluidos[id]=true);
-  let maisNovo=local.atualizadoEm>=nuvem.atualizadoEm?local:nuvem;
   let casas={};
   for(let i=1;i<=168;i++){
     let a=local.casas[i],b=nuvem.casas[i];
-    casas[i]=(a.nome||a.telefone)&&!(b.nome||b.telefone)?a
-      :(b.nome||b.telefone)&&!(a.nome||a.telefone)?b
-      :maisNovo.casas[i];
+    if((a.atualizadoEm||0)>(b.atualizadoEm||0))casas[i]=a;
+    else if((b.atualizadoEm||0)>(a.atualizadoEm||0))casas[i]=b;
+    else casas[i]=(a.nome||a.telefone)?a:b;
   }
   return arrumar({
-    funcionarios:maisNovo.funcionarios.filter(f=>!excluidos[f.id]),
+    funcionarios:juntarFuncionarios(local.funcionarios,nuvem.funcionarios,excluidos),
     casas:casas,
     jornadas:juntarListas(local.jornadas,nuvem.jornadas,excluidos),
     encomendas:juntarListas(local.encomendas,nuvem.encomendas,excluidos),
@@ -431,7 +444,17 @@ function salvarNaNuvem(){
   clearTimeout(timerNuvem);
   timerNuvem=setTimeout(async()=>{
     try{
-      await setDoc(refDoc,{dados:arrumar(dados)});
+      let mesclado=await runTransaction(db,async(transacao)=>{
+        let foto=await transacao.get(refDoc);
+        let doServidor=(foto.exists()&&foto.data().dados)?foto.data().dados:null;
+        let junto=doServidor?juntar(dados,doServidor):arrumar(dados);
+        junto.atualizadoEm=Date.now();
+        transacao.set(refDoc,{dados:arrumar(junto)});
+        return junto;
+      });
+      dados=arrumar(mesclado);
+      localStorage.setItem('portalVentos',JSON.stringify(dados));
+      montarLogin();mostrar();
       $('statusNuvem').textContent='☁️ Sincronizado';
     }catch(e){
       $('statusNuvem').textContent='Sem internet: salvo só neste aparelho';
@@ -484,6 +507,9 @@ function salvar(){
 function novoId(){return Date.now()+'-'+Math.random().toString(36).slice(2)}
 function nomeMorador(casa){return (dados.casas[casa]&&dados.casas[casa].nome)||''}
 function telMorador(casa){return (dados.casas[casa]&&dados.casas[casa].telefone)||''}
+function definirCasa(casa,nome,telefone){
+  dados.casas[casa]={nome:nome||'',telefone:telefone||'',atualizadoEm:Date.now()};
+}
 function ehSindico(){return usuario&&usuario.tipo==='sindico'}
 
 /* EDITAR E EXCLUIR - só síndico */
@@ -545,12 +571,12 @@ function editarItem(tipo,id){
     if(antes.confirmada){
       if(antes.casa!==item.casa&&antes.tipo==='Entrada de morador'
          &&nomeMorador(antes.casa)===antes.novoNome){
-        dados.casas[antes.casa]={nome:'',telefone:''};
+        definirCasa(antes.casa,'','');
       }
       if(item.tipo==='Entrada de morador'){
-        dados.casas[item.casa]={nome:item.novoNome||'',telefone:item.novoTelefone||''};
+        definirCasa(item.casa,item.novoNome,item.novoTelefone);
       }else{
-        dados.casas[item.casa]={nome:'',telefone:''};
+        definirCasa(item.casa,'','');
       }
     }
   }
@@ -611,6 +637,7 @@ function alternarAtivoFuncionario(id){
     if(!confirm('Reativar '+f.nome+'? Ele volta pra tela de login com o mesmo PIN.'))return;
     f.ativo=true;
   }
+  f.atualizadoEm=Date.now();
   salvar();montarLogin();carregarUsuariosLogin();
 }
 
@@ -795,9 +822,9 @@ function confirmarMudanca(id){
   m.confirmadaPor=usuario.nome;
   m.atualizadoEm=Date.now();
   if(entrada){
-    dados.casas[m.casa]={nome:m.novoNome||'',telefone:m.novoTelefone||''};
+    definirCasa(m.casa,m.novoNome,m.novoTelefone);
   }else{
-    dados.casas[m.casa]={nome:'',telefone:''};
+    definirCasa(m.casa,'','');
   }
   salvar();
 }
@@ -1090,7 +1117,9 @@ function mostrarCasas(){
 }
 function salvarMorador(casa,campo,valor){
   if(!ehSindico()){alert('Só o síndico pode editar o cadastro das casas.');mostrarCasas();return}
-  dados.casas[casa][campo]=valor.trim();salvar();
+  dados.casas[casa][campo]=valor.trim();
+  dados.casas[casa].atualizadoEm=Date.now();
+  salvar();
 }
 
 /* MULTAS - só síndico */
@@ -1185,6 +1214,7 @@ async function editarFuncionario(id,campo,valor){
   if(campo==='nome'&&!valor){alert('O nome não pode ficar vazio.');mostrarSindico();return}
   if(campo==='cpf')valor=valor.replace(/\D/g,'');
   f[campo]=valor;
+  f.atualizadoEm=Date.now();
   salvar();montarLogin();
 }
 function folhaPonto(){
@@ -1223,7 +1253,7 @@ async function addFuncionario(){
     telefone:$('novoTelefone').value.trim(),
     cargo:$('novoCargo').value,
     admissao:$('novoAdmissao').value,
-    ativo:true};
+    ativo:true,atualizadoEm:Date.now()};
   try{
     await chamarDefinirPin({id:novo.id,pin:pin});
   }catch(e){
@@ -1303,4 +1333,4 @@ if ('serviceWorker' in navigator) {
 </script>
 </body>
 </html>
-<!-- Portal dos Ventos - Versao 11.4 -->
+<!-- Portal dos Ventos - Versao 11.5 -->
